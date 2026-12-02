@@ -1,5 +1,12 @@
+
+# .NET build files
+**/bin/
+**/obj/
+
+# Visual Studio
 .vs/
-bin/
-obj/
 *.user
 *.suo
+
+# NuGet
+*.nupkg

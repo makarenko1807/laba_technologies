@@ -1,7 +1,9 @@
-﻿using System.Net;
+﻿
+using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
 using System.Text;
+using System.Text.Json;
+
 namespace EnergyAccounting.Client
 {
     internal class Program
@@ -9,10 +11,12 @@ namespace EnergyAccounting.Client
         private static readonly HttpClient client = new HttpClient();
 
         private static string serverUrl = "http://localhost:5100";
+
         static async Task Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
             Console.InputEncoding = Encoding.UTF8;
+
             client.BaseAddress = new Uri(serverUrl);
 
             bool running = true;
@@ -20,8 +24,10 @@ namespace EnergyAccounting.Client
             while (running)
             {
                 Console.Clear();
+
                 Console.WriteLine("=== СИСТЕМА БРОНЮВАННЯ КВИТКІВ ===");
                 Console.WriteLine("1. Забронювати квиток");
+                Console.WriteLine("2. Пошук рейсів"); //доповнення лр4
                 Console.WriteLine("0. Вихід");
                 Console.Write("Оберіть дію: ");
 
@@ -31,6 +37,11 @@ namespace EnergyAccounting.Client
                 {
                     case "1":
                         await BookTicket();
+                        break;
+
+                    //доповнення лр4: пункт пошуку рейсів
+                    case "2":
+                        await SearchTrips();
                         break;
 
                     case "0":
@@ -48,6 +59,7 @@ namespace EnergyAccounting.Client
         static async Task BookTicket()
         {
             Console.Clear();
+
             Console.WriteLine("=== БРОНЮВАННЯ КВИТКА ===");
 
             Console.Write("Введіть ID рейсу: ");
@@ -83,9 +95,11 @@ namespace EnergyAccounting.Client
 
                 if (response.StatusCode == HttpStatusCode.Created)
                 {
-                    var booking = await response.Content.ReadFromJsonAsync<BookingResponse>();
+                    var booking =
+                        await response.Content.ReadFromJsonAsync<BookingResponse>();
 
                     Console.WriteLine("\nБронювання успішно створено!");
+
                     if (booking != null)
                     {
                         Console.WriteLine($"ID бронювання: {booking.Id}");
@@ -101,15 +115,127 @@ namespace EnergyAccounting.Client
                 }
                 else
                 {
-                    string error = await response.Content.ReadAsStringAsync();
-                    Console.WriteLine($"\nСервер повернув статус: {(int)response.StatusCode}");
+                    string error =
+                        await response.Content.ReadAsStringAsync();
+
+                    Console.WriteLine(
+                        $"\nСервер повернув статус: {(int)response.StatusCode}");
+
                     Console.WriteLine(error);
                 }
             }
             catch (HttpRequestException)
             {
                 Console.WriteLine("\nНе вдалося підключитися до сервера.");
-                Console.WriteLine("Переконайтеся, що сервер запущений і адреса правильна.");
+                Console.WriteLine("Переконайтеся, що сервер запущений.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Виникла помилка: {ex.Message}");
+            }
+
+            Pause();
+        }
+
+        //доповнення лр4: метод пошуку рейсів
+        static async Task SearchTrips()
+        {
+            Console.Clear();
+
+            Console.WriteLine("=== ПОШУК АВТОБУСНИХ РЕЙСІВ ===");
+
+            Console.Write("Місто відправлення: ");
+            string? from = Console.ReadLine();
+
+            if (string.IsNullOrWhiteSpace(from))
+            {
+                Console.WriteLine("Введіть місто відправлення.");
+                Pause();
+                return;
+            }
+
+            Console.Write("Місто прибуття: ");
+            string? to = Console.ReadLine();
+
+            if (string.IsNullOrWhiteSpace(to))
+            {
+                Console.WriteLine("Введіть місто прибуття.");
+                Pause();
+                return;
+            }
+
+            Console.Write("Дата поїздки (рррр-мм-дд): ");
+            string? date = Console.ReadLine();
+
+            if (!DateOnly.TryParseExact(
+                date,
+                "yyyy-MM-dd",
+                out DateOnly parsedDate))
+            {
+                Console.WriteLine("Неправильна дата. Приклад: 2026-12-03");
+                Pause();
+                return;
+            }
+
+            //доповнення лр4: формування URL з query parameters
+            string url =
+                $"/api/trips?from={Uri.EscapeDataString(from.Trim())}" +
+                $"&to={Uri.EscapeDataString(to.Trim())}" +
+                $"&date={parsedDate:yyyy-MM-dd}";
+
+            try
+            {
+                //доповнення лр4: GET-запит до API
+                HttpResponseMessage response =
+                    await client.GetAsync(url);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var trips =
+                        await response.Content.ReadFromJsonAsync<List<TripResponse>>();
+
+                    Console.WriteLine("\n=== ЗНАЙДЕНІ РЕЙСИ ===");
+
+                    if (trips == null || trips.Count == 0)
+                    {
+                        Console.WriteLine("За заданими параметрами рейсів не знайдено.");
+                    }
+                    else
+                    {
+                        foreach (var trip in trips)
+                        {
+                            Console.WriteLine("--------------------------------");
+                            Console.WriteLine($"ID рейсу: {trip.Id}");
+                            Console.WriteLine(
+                                $"Маршрут: {trip.FromCity} — {trip.ToCity}");
+                            Console.WriteLine(
+                                $"Відправлення: {trip.DepartureAt:dd.MM.yyyy HH:mm}");
+                            Console.WriteLine(
+                                $"Прибуття: {trip.ArrivalAt:dd.MM.yyyy HH:mm}");
+                            Console.WriteLine($"Зупинки: {trip.Stops}");
+                            Console.WriteLine($"Платформа: {trip.Platform}");
+                            Console.WriteLine($"Ціна: {trip.Price} грн");
+                        }
+
+                        Console.WriteLine("--------------------------------");
+                        Console.WriteLine($"Знайдено рейсів: {trips.Count}");
+                    }
+                }
+                else
+                {
+                    string error =
+                        await response.Content.ReadAsStringAsync();
+
+                    Console.WriteLine(
+                        $"Помилка сервера: {(int)response.StatusCode}");
+
+                    Console.WriteLine(error);
+                }
+            }
+            catch (HttpRequestException)
+            {
+                Console.WriteLine("\nНе вдалося підключитися до сервера.");
+                Console.WriteLine("Переконайтеся, що сервер запущений.");
             }
             catch (Exception ex)
             {
@@ -129,8 +255,31 @@ namespace EnergyAccounting.Client
     public class BookingResponse
     {
         public Guid Id { get; set; }
+
         public int TripId { get; set; }
+
         public string SeatId { get; set; } = string.Empty;
+
         public DateTime CreatedAt { get; set; }
+    }
+
+    //доповнення лр4: модель відповіді пошуку рейсів
+    public class TripResponse
+    {
+        public int Id { get; set; }
+
+        public string FromCity { get; set; } = string.Empty;
+
+        public string ToCity { get; set; } = string.Empty;
+
+        public DateTime DepartureAt { get; set; }
+
+        public DateTime ArrivalAt { get; set; }
+
+        public string Stops { get; set; } = string.Empty;
+
+        public string Platform { get; set; } = string.Empty;
+
+        public decimal Price { get; set; }
     }
 }
