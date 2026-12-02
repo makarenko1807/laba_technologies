@@ -148,4 +148,32 @@ public class TripSearchTests
 
         Assert.Empty(result);
     }
+    [Fact]
+    public void CancelBooking_ExistingActiveBooking_ReturnsCancelledAndFreesSeat()
+    {
+    var service = new BookingService();
+    var created = service.CreateBooking(1, "1A");
+    Assert.Equal(BookingStatus.Created, created.Status);
+
+    var cancelled = service.CancelBooking(created.Booking!.Id);
+
+    Assert.Equal(BookingStatus.Cancelled, cancelled.Status);
+    Assert.Equal("Cancelled", cancelled.Booking!.Status);
+
+    // Перевіряємо, що місце знову вільне і його можна забронювати
+    var rebooked = service.CreateBooking(1, "1A");
+    Assert.Equal(BookingStatus.Created, rebooked.Status);
+    }
+
+    [Fact]
+    public void CancelBooking_AlreadyCancelledBooking_ReturnsAlreadyCancelled()
+    {
+    var service = new BookingService();
+    var created = service.CreateBooking(1, "2B");
+    service.CancelBooking(created.Booking!.Id);
+
+    var secondCancel = service.CancelBooking(created.Booking!.Id);
+
+    Assert.Equal(BookingStatus.AlreadyCancelled, secondCancel.Status);
+    }
 }

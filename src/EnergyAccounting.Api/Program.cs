@@ -93,6 +93,45 @@ app.MapPost("/api/bookings", (BookingRequest request) =>
     };
 });
 
+// Доповнення Учасника 3: скасування бронювання (UC-02)
+app.MapPost("/api/bookings/{id}/cancel", (string id, AppDbContext db) =>
+{
+    if (!Guid.TryParse(id, out Guid bookingId))
+    {
+        return Results.BadRequest(new
+        {
+            message = "Некоректний формат ID бронювання (очікується GUID)."
+        });
+    }
+
+    var result = bookingService.CancelBooking(bookingId, db);
+
+    return result.Status switch
+    {
+        BookingStatus.Cancelled => Results.Ok(new
+        {
+            message = result.Message,
+            booking = result.Booking
+        }),
+
+        BookingStatus.AlreadyCancelled => Results.BadRequest(new
+        {
+            message = result.Message
+        }),
+
+        BookingStatus.NotFound => Results.NotFound(new
+        {
+            message = result.Message
+        }),
+
+        _ => Results.BadRequest(new
+        {
+            message = result.Message
+        })
+    };
+})
+.WithName("CancelBooking");
+
 //доповнення лр4: пошук автобусних рейсів
 app.MapGet("/api/trips", async (
     string? from,

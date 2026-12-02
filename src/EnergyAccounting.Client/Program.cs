@@ -28,6 +28,7 @@ namespace EnergyAccounting.Client
                 Console.WriteLine("=== СИСТЕМА БРОНЮВАННЯ КВИТКІВ ===");
                 Console.WriteLine("1. Забронювати квиток");
                 Console.WriteLine("2. Пошук рейсів"); //доповнення лр4
+                Console.WriteLine("3. Скасувати бронювання");
                 Console.WriteLine("0. Вихід");
                 Console.Write("Оберіть дію: ");
 
@@ -42,6 +43,10 @@ namespace EnergyAccounting.Client
                     //доповнення лр4: пункт пошуку рейсів
                     case "2":
                         await SearchTrips();
+                        break;
+
+                    case "3":                 
+                        await CancelBooking(); 
                         break;
 
                     case "0":
@@ -230,6 +235,62 @@ namespace EnergyAccounting.Client
                         $"Помилка сервера: {(int)response.StatusCode}");
 
                     Console.WriteLine(error);
+                }
+            }
+            catch (HttpRequestException)
+            {
+                Console.WriteLine("\nНе вдалося підключитися до сервера.");
+                Console.WriteLine("Переконайтеся, що сервер запущений.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Виникла помилка: {ex.Message}");
+            }
+
+            Pause();
+        }
+        
+        // Доповнення Учасника 3: метод скасування бронювання
+        static async Task CancelBooking()
+        {
+            Console.Clear();
+            Console.WriteLine("=== СКАСУВАННЯ БРОНЮВАННЯ ===");
+
+            Console.Write("Введіть ID бронювання (GUID): ");
+            string? input = Console.ReadLine();
+
+            if (!Guid.TryParse(input?.Trim(), out Guid bookingId) || bookingId == Guid.Empty)
+            {
+                Console.WriteLine("Помилка: введено некоректний ID бронювання.");
+                Pause();
+                return;
+            }
+
+            try
+            {
+                HttpResponseMessage response =
+                    await client.PostAsync($"/api/bookings/{bookingId}/cancel", null);
+
+                string responseText = await response.Content.ReadAsStringAsync();
+
+                if (response.IsSuccessStatusCode)
+                {
+                    Console.WriteLine("\nУспіх: бронювання скасовано, місце звільнено!");
+                    Console.WriteLine(responseText);
+                }
+                else if (response.StatusCode == HttpStatusCode.BadRequest)
+                {
+                    Console.WriteLine("\nВідмова (400 Bad Request): неможливо скасувати бронювання (можливо, воно вже скасоване).");
+                    Console.WriteLine(responseText);
+                }
+                else if (response.StatusCode == HttpStatusCode.NotFound)
+                {
+                    Console.WriteLine("\nПомилка (404 Not Found): бронювання з таким ID не знайдено.");
+                }
+                else
+                {
+                    Console.WriteLine($"\nСервер повернув статус: {(int)response.StatusCode}");
+                    Console.WriteLine(responseText);
                 }
             }
             catch (HttpRequestException)

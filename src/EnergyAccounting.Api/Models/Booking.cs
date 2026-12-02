@@ -8,6 +8,8 @@ namespace EnergyAccounting.Api.Models
 
         public string SeatId { get; set; } = string.Empty;
 
+        public string Status { get; set; } = "Active";
+
         public DateTime CreatedAt { get; set; }
     }
 }
