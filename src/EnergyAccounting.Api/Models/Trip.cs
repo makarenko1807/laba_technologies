@@ -1,7 +1,6 @@
 
 namespace EnergyAccounting.Api.Models;
 
-//доповнення лр4
 public class Trip
 {
     public int Id { get; set; }
@@ -20,5 +19,9 @@ public class Trip
 
     public decimal Price { get; set; }
 
+    // Місця, доступні на цьому рейсі
     public List<Seat> Seats { get; set; } = new();
+
+    // Бронювання, створені для цього рейсу
+    public List<Booking> Bookings { get; set; } = new();
 }

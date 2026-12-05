@@ -1,7 +1,6 @@
 
 namespace EnergyAccounting.Api.Models;
 
-//доповнення лр4
 public class Seat
 {
     public int Id { get; set; }
@@ -12,5 +11,9 @@ public class Seat
 
     public bool IsAvailable { get; set; }
 
+    // Рейс, до якого належить місце
     public Trip? Trip { get; set; }
+
+    // Історія бронювань цього місця
+    public List<Booking> Bookings { get; set; } = new();
 }

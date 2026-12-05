@@ -13,7 +13,7 @@ builder.Services.AddOpenApi();
 
 //доповнення лр4: підключення бази даних InMemory
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseInMemoryDatabase("EnergyAccountingDb"));
+    options.UseSqlite(DatabasePath.GetConnectionString()));
 
 //доповнення лр4: реєстрація сервісу пошуку рейсів
 builder.Services.AddScoped<TripSearchService>();
