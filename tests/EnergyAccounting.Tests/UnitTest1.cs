@@ -2,80 +2,156 @@
 using EnergyAccounting.Api.Data;
 using EnergyAccounting.Api.Models;
 using EnergyAccounting.Api.Services;
+using EnergyAccounting.Api.Repositories;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnergyAccounting.Tests;
 
 public class BookingTests
 {
-    [Fact]
-    public void CreateBooking_FreeSeat_ReturnsCreated()
+    private static InMemoryBookingRepository CreateRepository()
     {
-        var service = new BookingService();
+        return new InMemoryBookingRepository(new List<Seat>
+        {
+            new Seat
+            {
+                Id = 1,
+                TripId = 1,
+                SeatNumber = "1",
+                IsAvailable = true
+            },
+            new Seat
+            {
+                Id = 2,
+                TripId = 1,
+                SeatNumber = "2",
+                IsAvailable = true
+            },
+            new Seat
+            {
+                Id = 3,
+                TripId = 1,
+                SeatNumber = "3",
+                IsAvailable = false
+            },
+            new Seat
+            {
+                Id = 4,
+                TripId = 2,
+                SeatNumber = "1",
+                IsAvailable = true
+            }
+        });
+    }
 
-        var result = service.CreateBooking(1, "12");
+    [Fact]
+    public async Task CreateBooking_FreeSeat_ReturnsCreated()
+    {
+        var repository = CreateRepository();
+        var service = new BookingService(repository);
+
+        var result = await service.CreateBookingAsync(1, "1");
 
         Assert.Equal(BookingStatus.Created, result.Status);
         Assert.NotNull(result.Booking);
         Assert.Equal(1, result.Booking.TripId);
-        Assert.Equal("12", result.Booking.SeatId);
-        Assert.Single(service.GetAllBookings());
+        Assert.Equal("1", result.Booking.SeatId);
+
+        var bookings = await service.GetAllBookingsAsync();
+        Assert.Single(bookings);
     }
 
     [Fact]
-    public void CreateBooking_SameSeat_ReturnsConflict()
+    public async Task CreateBooking_SameSeat_ReturnsConflict()
     {
-        var service = new BookingService();
-        service.CreateBooking(1, "12");
+        var repository = CreateRepository();
+        var service = new BookingService(repository);
 
-        int bookingsBefore = service.GetAllBookings().Count;
+        await service.CreateBookingAsync(1, "1");
 
-        var result = service.CreateBooking(1, "12");
+        var result = await service.CreateBookingAsync(1, "1");
 
         Assert.Equal(BookingStatus.Conflict, result.Status);
         Assert.Null(result.Booking);
-        Assert.Equal(bookingsBefore, service.GetAllBookings().Count);
+
+        var bookings = await service.GetAllBookingsAsync();
+        Assert.Single(bookings);
     }
 
     [Fact]
-    public void CreateBooking_SameSeatDifferentTrip_ReturnsCreated()
+    public async Task CreateBooking_SameSeatDifferentTrip_ReturnsCreated()
     {
-        var service = new BookingService();
-        service.CreateBooking(1, "12");
+        var repository = CreateRepository();
+        var service = new BookingService(repository);
 
-        var result = service.CreateBooking(2, "12");
+        await service.CreateBookingAsync(1, "1");
+
+        var result = await service.CreateBookingAsync(2, "1");
 
         Assert.Equal(BookingStatus.Created, result.Status);
-        Assert.Equal(2, result.Booking!.TripId);
-        Assert.Equal(2, service.GetAllBookings().Count);
+        Assert.NotNull(result.Booking);
+        Assert.Equal(2, result.Booking.TripId);
+
+        var bookings = await service.GetAllBookingsAsync();
+        Assert.Equal(2, bookings.Count);
     }
 
     [Fact]
-    public void CreateBooking_InvalidTripId_ReturnsInvalid()
+    public async Task CreateBooking_InvalidTripId_ReturnsInvalid()
     {
-        var service = new BookingService();
+        var repository = CreateRepository();
+        var service = new BookingService(repository);
 
-        var result = service.CreateBooking(0, "12");
+        var result = await service.CreateBookingAsync(0, "1");
 
         Assert.Equal(BookingStatus.Invalid, result.Status);
         Assert.Null(result.Booking);
-        Assert.Empty(service.GetAllBookings());
+
+        var bookings = await service.GetAllBookingsAsync();
+        Assert.Empty(bookings);
     }
 
     [Fact]
-    public void CreateBooking_EmptySeatId_ReturnsInvalid()
+    public async Task CreateBooking_EmptySeatId_ReturnsInvalid()
     {
-        var service = new BookingService();
+        var repository = CreateRepository();
+        var service = new BookingService(repository);
 
-        var result = service.CreateBooking(1, "");
+        var result = await service.CreateBookingAsync(1, "");
 
         Assert.Equal(BookingStatus.Invalid, result.Status);
         Assert.Null(result.Booking);
-        Assert.Empty(service.GetAllBookings());
+
+        var bookings = await service.GetAllBookingsAsync();
+        Assert.Empty(bookings);
+    }
+
+    [Fact]
+    public async Task CreateBooking_NonExistingSeat_ReturnsInvalid()
+    {
+        var repository = CreateRepository();
+        var service = new BookingService(repository);
+
+        var result = await service.CreateBookingAsync(1, "99");
+
+        Assert.Equal(BookingStatus.Invalid, result.Status);
+        Assert.Null(result.Booking);
+    }
+
+    [Fact]
+    public async Task CreateBooking_UnavailableSeat_ReturnsInvalid()
+    {
+        var repository = CreateRepository();
+        var service = new BookingService(repository);
+
+        var result = await service.CreateBookingAsync(1, "3");
+
+        Assert.Equal(BookingStatus.Invalid, result.Status);
+        Assert.Null(result.Booking);
     }
 }
 
-//доповнення лр4: тести пошуку рейсів
+// Тести пошуку рейсів
 public class TripSearchTests
 {
     private static AppDbContext CreateContext()

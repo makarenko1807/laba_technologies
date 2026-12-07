@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <File Path="Bookings.http" />
     <Project Path="src/EnergyAccounting.Api/EnergyAccounting.Api.csproj" />
     <Project Path="src/EnergyAccounting.Client/EnergyAccounting.Client.csproj" />
   </Folder>

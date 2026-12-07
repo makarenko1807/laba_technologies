@@ -4,6 +4,7 @@ using EnergyAccounting.Api.Contracts;
 using EnergyAccounting.Api.Data;
 using EnergyAccounting.Api.Models;
 using EnergyAccounting.Api.Services;
+using EnergyAccounting.Api.Repositories;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -11,16 +12,18 @@ var builder = WebApplication.CreateBuilder(args);
 // Налаштування OpenAPI
 builder.Services.AddOpenApi();
 
-//доповнення лр4: підключення бази даних InMemory
+// Підключення бази даних SQLite
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(DatabasePath.GetConnectionString()));
 
-//доповнення лр4: реєстрація сервісу пошуку рейсів
+// Реєстрація репозиторію та сервісів
+builder.Services.AddScoped<IBookingRepository, BookingRepository>();
+builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<TripSearchService>();
 
 var app = builder.Build();
 
-//доповнення лр4: створення бази та додавання початкових даних
+// Створення бази та додавання початкових даних
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider
@@ -31,20 +34,13 @@ using (var scope = app.Services.CreateScope())
     await SeedData.InitializeAsync(context);
 }
 
-// Сервіс бронювання Учасника 1
-var bookingService = new BookingService();
-
 // Налаштування OpenAPI
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
-//доповнення лр4:
-// Вимикаємо автоматичне перенаправлення HTTP на HTTPS,
-// оскільки консольний клієнт підключається до localhost:5100.
- // Для локальної демонстрації використовується HTTP.
-
+// Прогноз погоди
 var summaries = new[]
 {
     "Freezing", "Bracing", "Chilly", "Cool", "Mild",
@@ -66,10 +62,12 @@ app.MapGet("/weatherforecast", () =>
 })
 .WithName("GetWeatherForecast");
 
-// Наявна реалізація бронювання Учасника 1
-app.MapPost("/api/bookings", (BookingRequest request) =>
+// Створення бронювання через BookingService та Repository
+app.MapPost("/api/bookings", async (
+    BookingRequest request,
+    BookingService bookingService) =>
 {
-    var result = bookingService.CreateBooking(
+    var result = await bookingService.CreateBookingAsync(
         request.TripId,
         request.SeatId);
 
@@ -93,7 +91,16 @@ app.MapPost("/api/bookings", (BookingRequest request) =>
     };
 });
 
-//доповнення лр4: пошук автобусних рейсів
+// Отримання всіх бронювань
+app.MapGet("/api/bookings", async (
+    BookingService bookingService) =>
+{
+    var bookings = await bookingService.GetAllBookingsAsync();
+
+    return Results.Ok(bookings);
+});
+
+// Пошук автобусних рейсів
 app.MapGet("/api/trips", async (
     string? from,
     string? to,
