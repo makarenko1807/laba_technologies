@@ -59,4 +59,26 @@ public class InMemoryBookingRepository : IBookingRepository
             return Task.FromResult(_bookings.ToList());
         }
     }
+    public Task<Booking?> FindByIdAsync(Guid id)
+    {
+        var booking = _bookings.FirstOrDefault(b => b.Id == id);
+        return Task.FromResult(booking);
+    }
+
+    public Task CancelAsync(Booking booking)
+    {
+        booking.Status = BookingState.Cancelled;
+        booking.CancelledAt = DateTime.UtcNow;
+
+        var seat = _seats.FirstOrDefault(s =>
+            s.TripId == booking.TripId &&
+            s.SeatNumber.Equals(booking.SeatId, StringComparison.OrdinalIgnoreCase));
+
+        if (seat != null)
+        {
+            seat.IsAvailable = true;
+        }
+
+        return Task.CompletedTask;
+    }
 }

@@ -8,7 +8,11 @@ public interface IBookingRepository
 
     Task<Booking?> FindActiveAsync(int tripId, string seatId);
 
+    Task<Booking?> FindByIdAsync(Guid id);
+
     Task AddAsync(Booking booking);
+
+    Task CancelAsync(Booking booking);
 
     Task<List<Booking>> GetAllAsync();
 }

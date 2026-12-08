@@ -1,5 +1,5 @@
-
 using System.Globalization;
+using System.Text.Json.Serialization;
 using EnergyAccounting.Api.Contracts;
 using EnergyAccounting.Api.Data;
 using EnergyAccounting.Api.Models;
@@ -11,6 +11,12 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Налаштування OpenAPI
 builder.Services.AddOpenApi();
+
+// Ігнорування циклічних посилань EF Core під час серіалізації JSON
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+});
 
 // Підключення бази даних SQLite
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -99,6 +105,39 @@ app.MapGet("/api/bookings", async (
 
     return Results.Ok(bookings);
 });
+
+// Скасування бронювання (Учасник 3, Спринт S1)
+app.MapPost("/api/bookings/{id:guid}/cancel", async (
+    Guid id,
+    BookingService bookingService) =>
+{
+    var result = await bookingService.CancelBookingAsync(id);
+
+    return result.Status switch
+    {
+        BookingStatus.Cancelled => Results.Ok(new
+        {
+            message = result.Message,
+            booking = result.Booking
+        }),
+
+        BookingStatus.NotFound => Results.NotFound(new
+        {
+            message = result.Message
+        }),
+
+        BookingStatus.Conflict => Results.Conflict(new
+        {
+            message = result.Message
+        }),
+
+        _ => Results.BadRequest(new
+        {
+            message = result.Message
+        })
+    };
+})
+.WithName("CancelBooking");
 
 // Пошук автобусних рейсів
 app.MapGet("/api/trips", async (

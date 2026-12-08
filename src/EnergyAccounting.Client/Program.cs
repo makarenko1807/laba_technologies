@@ -1,5 +1,4 @@
-﻿
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -28,6 +27,8 @@ namespace EnergyAccounting.Client
                 Console.WriteLine("=== СИСТЕМА БРОНЮВАННЯ КВИТКІВ ===");
                 Console.WriteLine("1. Забронювати квиток");
                 Console.WriteLine("2. Пошук рейсів"); //доповнення лр4
+                Console.WriteLine("3. Історія бронювань"); //доповнення лр5 (Учасник 3)
+                Console.WriteLine("4. Скасувати бронювання"); //доповнення лр5 (Учасник 3)
                 Console.WriteLine("0. Вихід");
                 Console.Write("Оберіть дію: ");
 
@@ -42,6 +43,16 @@ namespace EnergyAccounting.Client
                     //доповнення лр4: пункт пошуку рейсів
                     case "2":
                         await SearchTrips();
+                        break;
+
+                    //доповнення лр5: історія бронювань
+                    case "3":
+                        await ShowBookingsHistory();
+                        break;
+
+                    //доповнення лр5: скасування бронювання
+                    case "4":
+                        await CancelBooking();
                         break;
 
                     case "0":
@@ -245,6 +256,112 @@ namespace EnergyAccounting.Client
             Pause();
         }
 
+        //доповнення лр5 (Учасник 3): перегляд історії бронювань
+        static async Task ShowBookingsHistory()
+        {
+            Console.Clear();
+            Console.WriteLine("=== ІСТОРІЯ БРОНЮВАНЬ ===");
+
+            try
+            {
+                HttpResponseMessage response = await client.GetAsync("/api/bookings");
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var bookings = await response.Content.ReadFromJsonAsync<List<BookingHistoryItem>>();
+
+                    if (bookings == null || bookings.Count == 0)
+                    {
+                        Console.WriteLine("Бронювань поки немає.");
+                    }
+                    else
+                    {
+                        foreach (var b in bookings)
+                        {
+                            string statusText = b.Status == 1 ? "Скасовано" : "Активне";
+                            Console.WriteLine("--------------------------------");
+                            Console.WriteLine($"ID: {b.Id}");
+                            Console.WriteLine($"Рейс: {b.TripId} | Місце: {b.SeatId} | Статус: {statusText}");
+                            Console.WriteLine($"Створено: {b.CreatedAt:dd.MM.yyyy HH:mm}");
+                            if (b.CancelledAt.HasValue)
+                            {
+                                Console.WriteLine($"Скасовано: {b.CancelledAt:dd.MM.yyyy HH:mm}");
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    Console.WriteLine($"Помилка сервера: {(int)response.StatusCode}");
+                }
+            }
+            catch (HttpRequestException)
+            {
+                Console.WriteLine("\nНе вдалося підключитися до сервера.");
+                Console.WriteLine("Переконайтеся, що сервер запущений.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Виникла помилка: {ex.Message}");
+            }
+
+            Pause();
+        }
+
+        //доповнення лр5 (Учасник 3): скасування активного бронювання
+        static async Task CancelBooking()
+        {
+            Console.Clear();
+            Console.WriteLine("=== СКАСУВАННЯ БРОНЮВАННЯ ===");
+
+            Console.Write("Введіть ID бронювання (GUID): ");
+            string? input = Console.ReadLine();
+
+            if (!Guid.TryParse(input?.Trim(), out Guid bookingId) || bookingId == Guid.Empty)
+            {
+                Console.WriteLine("Помилка: некоректний формат GUID.");
+                Pause();
+                return;
+            }
+
+            try
+            {
+                HttpResponseMessage response =
+                    await client.PostAsync($"/api/bookings/{bookingId}/cancel", null);
+
+                string body = await response.Content.ReadAsStringAsync();
+
+                if (response.IsSuccessStatusCode)
+                {
+                    Console.WriteLine("\nУспіх: бронювання скасовано, місце звільнено та збережено в БД!");
+                    Console.WriteLine(body);
+                }
+                else if (response.StatusCode == HttpStatusCode.Conflict)
+                {
+                    Console.WriteLine("\nВідмова (409 Conflict): це бронювання вже було скасовано раніше.");
+                }
+                else if (response.StatusCode == HttpStatusCode.NotFound)
+                {
+                    Console.WriteLine("\nПомилка (404 Not Found): бронювання з таким ID не знайдено.");
+                }
+                else
+                {
+                    Console.WriteLine($"\nПомилка {(int)response.StatusCode}: {body}");
+                }
+            }
+            catch (HttpRequestException)
+            {
+                Console.WriteLine("\nНе вдалося підключитися до сервера.");
+                Console.WriteLine("Переконайтеся, що сервер запущений.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Виникла помилка: {ex.Message}");
+            }
+
+            Pause();
+        }
+
         static void Pause()
         {
             Console.WriteLine("\nНатисніть Enter, щоб продовжити...");
@@ -281,5 +398,21 @@ namespace EnergyAccounting.Client
         public string Platform { get; set; } = string.Empty;
 
         public decimal Price { get; set; }
+    }
+
+    //доповнення лр5 (Учасник 3): модель для перегляду історії бронювань
+    public class BookingHistoryItem
+    {
+        public Guid Id { get; set; }
+
+        public int TripId { get; set; }
+
+        public string SeatId { get; set; } = string.Empty;
+
+        public int Status { get; set; }
+
+        public DateTime CreatedAt { get; set; }
+
+        public DateTime? CancelledAt { get; set; }
     }
 }

@@ -21,12 +21,11 @@ public class BookingService
             return new BookingResult(
                 BookingStatus.Invalid,
                 null,
-                "Некоректний ID рейсу або номер місця.");
+                "РќРµРєРѕСЂРµРєС‚РЅРёР№ ID СЂРµР№СЃСѓ Р°Р±Рѕ РЅРѕРјРµСЂ РјС–СЃС†СЏ.");
         }
 
         seatId = seatId.Trim();
 
-        // Перевіряємо, чи існує місце на цьому рейсі
         var seat = await _bookingRepository.FindSeatAsync(tripId, seatId);
 
         if (seat == null)
@@ -34,19 +33,17 @@ public class BookingService
             return new BookingResult(
                 BookingStatus.Invalid,
                 null,
-                "Такого місця на вказаному рейсі не існує.");
+                "Р’РєР°Р·Р°РЅРµ РјС–СЃС†Рµ РЅРµ Р·РЅР°Р№РґРµРЅРѕ РЅР° С†СЊРѕРјСѓ СЂРµР№СЃС–.");
         }
 
-        // Перевіряємо доступність місця
         if (!seat.IsAvailable)
         {
             return new BookingResult(
                 BookingStatus.Invalid,
                 null,
-                "Це місце недоступне для бронювання.");
+                "Р¦Рµ РјС–СЃС†Рµ РЅРµРґРѕСЃС‚СѓРїРЅРµ РґР»СЏ Р±СЂРѕРЅСЋРІР°РЅРЅСЏ.");
         }
 
-        // Перевіряємо, чи немає активного бронювання
         var existingBooking = await _bookingRepository.FindActiveAsync(
             tripId,
             seatId);
@@ -56,7 +53,7 @@ public class BookingService
             return new BookingResult(
                 BookingStatus.Conflict,
                 null,
-                "Це місце вже заброньоване.");
+                "Р¦Рµ РјС–СЃС†Рµ РІР¶Рµ Р·Р°Р±СЂРѕРЅСЊРѕРІР°РЅРµ.");
         }
 
         var booking = new Booking
@@ -64,6 +61,7 @@ public class BookingService
             Id = Guid.NewGuid(),
             TripId = tripId,
             SeatId = seatId,
+            Status = BookingState.Active,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -72,7 +70,43 @@ public class BookingService
         return new BookingResult(
             BookingStatus.Created,
             booking,
-            "Бронювання успішно створено.");
+            "Р‘СЂРѕРЅСЋРІР°РЅРЅСЏ СѓСЃРїС–С€РЅРѕ СЃС‚РІРѕСЂРµРЅРѕ.");
+    }
+
+    public async Task<BookingResult> CancelBookingAsync(Guid bookingId)
+    {
+        if (bookingId == Guid.Empty)
+        {
+            return new BookingResult(
+                BookingStatus.Invalid,
+                null,
+                "РќРµРєРѕСЂРµРєС‚РЅРёР№ С–РґРµРЅС‚РёС„С–РєР°С‚РѕСЂ Р±СЂРѕРЅСЋРІР°РЅРЅСЏ.");
+        }
+
+        var booking = await _bookingRepository.FindByIdAsync(bookingId);
+
+        if (booking == null)
+        {
+            return new BookingResult(
+                BookingStatus.NotFound,
+                null,
+                "Р‘СЂРѕРЅСЋРІР°РЅРЅСЏ Р· С‚Р°РєРёРј ID РЅРµ Р·РЅР°Р№РґРµРЅРѕ.");
+        }
+
+        if (booking.Status == BookingState.Cancelled)
+        {
+            return new BookingResult(
+                BookingStatus.Conflict,
+                booking,
+                "Р‘СЂРѕРЅСЋРІР°РЅРЅСЏ РІР¶Рµ СЃРєР°СЃРѕРІР°РЅРѕ.");
+        }
+
+        await _bookingRepository.CancelAsync(booking);
+
+        return new BookingResult(
+            BookingStatus.Cancelled,
+            booking,
+            "Р‘СЂРѕРЅСЋРІР°РЅРЅСЏ СѓСЃРїС–С€РЅРѕ СЃРєР°СЃРѕРІР°РЅРѕ, РјС–СЃС†Рµ Р·РІС–Р»СЊРЅРµРЅРѕ.");
     }
 
     public async Task<List<Booking>> GetAllBookingsAsync()
@@ -85,7 +119,9 @@ public enum BookingStatus
 {
     Created,
     Conflict,
-    Invalid
+    Invalid,
+    Cancelled,
+    NotFound
 }
 
 public record BookingResult(
