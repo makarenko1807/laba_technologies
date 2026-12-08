@@ -42,4 +42,25 @@ public class BookingRepository : IBookingRepository
             .AsNoTracking()
             .ToListAsync();
     }
+    public async Task<Booking?> FindByIdAsync(Guid id)
+    {
+        return await _context.Bookings.FirstOrDefaultAsync(b => b.Id == id);
+    }
+
+    public async Task CancelAsync(Booking booking)
+    {
+        booking.Status = BookingState.Cancelled;
+        booking.CancelledAt = DateTime.UtcNow;
+
+        var seat = await _context.Seats.FirstOrDefaultAsync(s =>
+            s.TripId == booking.TripId &&
+            s.SeatNumber == booking.SeatId);
+
+        if (seat != null)
+        {
+            seat.IsAvailable = true;
+        }
+
+        await _context.SaveChangesAsync();
+    }
 }

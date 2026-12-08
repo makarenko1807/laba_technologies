@@ -1,5 +1,4 @@
-﻿
-using EnergyAccounting.Api.Data;
+﻿using EnergyAccounting.Api.Data;
 using EnergyAccounting.Api.Models;
 using EnergyAccounting.Api.Services;
 using EnergyAccounting.Api.Repositories;
@@ -148,6 +147,41 @@ public class BookingTests
 
         Assert.Equal(BookingStatus.Invalid, result.Status);
         Assert.Null(result.Booking);
+    }
+
+    // Тести Учасника 3 (Спринт S1): скасування бронювання
+    [Fact]
+    public async Task CancelBookingAsync_ActiveBooking_CancelsAndFreesSeat()
+    {
+        var repository = CreateRepository();
+        var service = new BookingService(repository);
+
+        var created = await service.CreateBookingAsync(1, "1");
+        Assert.Equal(BookingStatus.Created, created.Status);
+
+        var cancelled = await service.CancelBookingAsync(created.Booking!.Id);
+
+        Assert.Equal(BookingStatus.Cancelled, cancelled.Status);
+        Assert.Equal(BookingState.Cancelled, cancelled.Booking!.Status);
+        Assert.NotNull(cancelled.Booking.CancelledAt);
+
+        // Перевіряємо, що місце "1" знову вільне для бронювання
+        var rebooked = await service.CreateBookingAsync(1, "1");
+        Assert.Equal(BookingStatus.Created, rebooked.Status);
+    }
+
+    [Fact]
+    public async Task CancelBookingAsync_AlreadyCancelled_ReturnsConflict()
+    {
+        var repository = CreateRepository();
+        var service = new BookingService(repository);
+
+        var created = await service.CreateBookingAsync(1, "1");
+        await service.CancelBookingAsync(created.Booking!.Id);
+
+        var secondAttempt = await service.CancelBookingAsync(created.Booking!.Id);
+
+        Assert.Equal(BookingStatus.Conflict, secondAttempt.Status);
     }
 }
 
