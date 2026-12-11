@@ -9,13 +9,14 @@ namespace EnergyAccounting.Client
     internal class Program
     {
         private static readonly HttpClient client = new HttpClient();
+        private static TripApiFacade tripApi = null!;
         private static string serverUrl = "http://localhost:5100";
-
         static async Task Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
             Console.InputEncoding = Encoding.UTF8;
             client.BaseAddress = new Uri(serverUrl);
+            tripApi = new TripApiFacade(client);
 
             bool running = true;
 
@@ -174,49 +175,36 @@ namespace EnergyAccounting.Client
                 return;
             }
 
-            string url =
-                $"/api/trips?from={Uri.EscapeDataString(from.Trim())}" +
-                $"&to={Uri.EscapeDataString(to.Trim())}" +
-                $"&date={parsedDate:yyyy-MM-dd}";
-
+          
             try
             {
-                HttpResponseMessage response = await client.GetAsync(url);
+                var trips = await tripApi.SearchTripsAsync(
+                    from,
+                    to,
+                    parsedDate);
 
-                if (response.IsSuccessStatusCode)
+                Console.WriteLine("\n=== ЗНАЙДЕНІ РЕЙСИ ===");
+
+                if (trips == null || trips.Count == 0)
                 {
-                    var trips =
-                        await response.Content.ReadFromJsonAsync<List<TripResponse>>();
-
-                    Console.WriteLine("\n=== ЗНАЙДЕНІ РЕЙСИ ===");
-
-                    if (trips == null || trips.Count == 0)
-                    {
-                        Console.WriteLine("За заданими параметрами рейсів не знайдено.");
-                    }
-                    else
-                    {
-                        foreach (var trip in trips)
-                        {
-                            Console.WriteLine("--------------------------------");
-                            Console.WriteLine($"ID рейсу: {trip.Id}");
-                            Console.WriteLine($"Маршрут: {trip.FromCity} — {trip.ToCity}");
-                            Console.WriteLine($"Відправлення: {trip.DepartureAt:dd.MM.yyyy HH:mm}");
-                            Console.WriteLine($"Прибуття: {trip.ArrivalAt:dd.MM.yyyy HH:mm}");
-                            Console.WriteLine($"Зупинки: {trip.Stops}");
-                            Console.WriteLine($"Платформа: {trip.Platform}");
-                            Console.WriteLine($"Ціна: {trip.Price} грн");
-                        }
-
-                        Console.WriteLine("--------------------------------");
-                        Console.WriteLine($"Знайдено рейсів: {trips.Count}");
-                    }
+                    Console.WriteLine("За заданими параметрами рейсів не знайдено.");
                 }
                 else
                 {
-                    string error = await response.Content.ReadAsStringAsync();
-                    Console.WriteLine($"Помилка сервера: {(int)response.StatusCode}");
-                    Console.WriteLine(error);
+                    foreach (var trip in trips)
+                    {
+                        Console.WriteLine("--------------------------------");
+                        Console.WriteLine($"ID рейсу: {trip.Id}");
+                        Console.WriteLine($"Маршрут: {trip.FromCity} — {trip.ToCity}");
+                        Console.WriteLine($"Відправлення: {trip.DepartureAt:dd.MM.yyyy HH:mm}");
+                        Console.WriteLine($"Прибуття: {trip.ArrivalAt:dd.MM.yyyy HH:mm}");
+                        Console.WriteLine($"Зупинки: {trip.Stops}");
+                        Console.WriteLine($"Платформа: {trip.Platform}");
+                        Console.WriteLine($"Ціна: {trip.Price} грн");
+                    }
+
+                    Console.WriteLine("--------------------------------");
+                    Console.WriteLine($"Знайдено рейсів: {trips.Count}");
                 }
             }
             catch (HttpRequestException)
@@ -250,33 +238,33 @@ namespace EnergyAccounting.Client
 
             try
             {
-                //доповнення лр7: запит до маршруту GET /api/trips/{id}
-                HttpResponseMessage response =
-                    await client.GetAsync($"/api/trips/{tripId}");
+                TripResponse? trip = await tripApi.GetTripByIdAsync(tripId);
 
-                string responseBody =
-                    await response.Content.ReadAsStringAsync();
-
-                if (response.StatusCode == HttpStatusCode.OK)
-                {
-                    using JsonDocument document = JsonDocument.Parse(responseBody);
-
-                    Console.WriteLine("\n=== ДЕТАЛІ РЕЙСУ ===");
-                    PrintJsonObject(document.RootElement);
-                }
-                else if (response.StatusCode == HttpStatusCode.NotFound)
+                if (trip == null)
                 {
                     Console.WriteLine("\nРейс із таким ID не знайдено.");
                 }
-                else if (response.StatusCode == HttpStatusCode.BadRequest)
-                {
-                    Console.WriteLine("\nСервер відхилив некоректний ID рейсу.");
-                    Console.WriteLine(responseBody);
-                }
                 else
                 {
-                    Console.WriteLine($"\nПомилка сервера: {(int)response.StatusCode}");
-                    Console.WriteLine(responseBody);
+                    Console.WriteLine("\n=== ДЕТАЛІ РЕЙСУ ===");
+                    Console.WriteLine($"ID: {trip.Id}");
+                    Console.WriteLine($"Маршрут: {trip.FromCity} — {trip.ToCity}");
+                    Console.WriteLine($"Відправлення: {trip.DepartureAt:dd.MM.yyyy HH:mm}");
+                    Console.WriteLine($"Прибуття: {trip.ArrivalAt:dd.MM.yyyy HH:mm}");
+                    Console.WriteLine($"Зупинки: {trip.Stops}");
+                    Console.WriteLine($"Платформа: {trip.Platform}");
+                    Console.WriteLine($"Ціна: {trip.Price} грн");
+
+                    Console.WriteLine($"\nУсього місць: {trip.TotalSeats}");
+                    Console.WriteLine($"Вільних місць: {trip.AvailableSeats}");
+
+                    Console.WriteLine("\n=== СПИСОК МІСЦЬ ===");
+
+                    foreach (var seat in trip.Seats)
+                    {
+                        string status = seat.IsAvailable ? "Вільне" : "Зайняте";
+                        Console.WriteLine($"Місце {seat.SeatNumber}: {status}");
+                    }
                 }
             }
             catch (HttpRequestException)

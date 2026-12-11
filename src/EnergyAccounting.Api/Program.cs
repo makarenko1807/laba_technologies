@@ -23,6 +23,10 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<BookingService>();
+
+builder.Services.AddScoped<ITripRepository, TripRepository>();
+builder.Services.AddScoped<ITripManagementService, TripManagementService>();
+
 builder.Services.AddScoped<TripSearchService>();
 
 var app = builder.Build();
@@ -227,7 +231,68 @@ app.MapGet("/api/trips/{id:int}", async (
     return Results.Ok(response);
 })
 .WithName("GetTripDetails");
+// Створення нового рейсу
+app.MapPost("/api/trips", async (
+    UpsertTripRequest request,
+    ITripManagementService tripService) =>
+{
+    var result = await tripService.CreateAsync(request);
 
+    if (result.Status == TripManagementStatus.Created)
+    {
+        return Results.Created(
+            $"/api/trips/{result.Trip!.Id}",
+            result.Trip);
+    }
+
+    if (result.Status == TripManagementStatus.Invalid)
+    {
+        return Results.BadRequest(new
+        {
+            message = result.Message
+        });
+    }
+
+    return Results.Problem(
+        detail: result.Message,
+        statusCode: 500);
+})
+.WithName("CreateTrip");
+
+// Оновлення існуючого рейсу
+app.MapPut("/api/trips/{id:int}", async (
+    int id,
+    UpsertTripRequest request,
+    ITripManagementService tripService) =>
+{
+    var result = await tripService.UpdateAsync(id, request);
+
+    if (result.Status == TripManagementStatus.Updated)
+    {
+        return Results.Ok(result.Trip);
+    }
+
+    if (result.Status == TripManagementStatus.NotFound)
+    {
+        return Results.NotFound(new
+        {
+            message = result.Message
+        });
+    }
+
+    if (result.Status == TripManagementStatus.Invalid)
+    {
+        return Results.BadRequest(new
+        {
+            message = result.Message
+        });
+    }
+
+    return Results.Problem(
+        detail: result.Message,
+        statusCode: 500);
+})
+.WithName("UpdateTrip");
 app.Run();
 
 record WeatherForecast(
