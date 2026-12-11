@@ -1,17 +1,17 @@
 
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using EnergyAccounting.Client;
 
 namespace EnergyAccounting.Tests;
 
-//доповнення лр7
+//доповнення лр8
 public class TripApiFacadeTests
 {
     [Fact]
     public async Task SearchTripsAsync_ValidRequest_ReturnsTrips()
     {
-        // Підготовлена відповідь сервера.
         const string json = """
         [
             {
@@ -161,5 +161,76 @@ public class TripApiFacadeTests
 
         await Assert.ThrowsAsync<ArgumentException>(
             () => facade.GetTripByIdAsync(0));
+    }
+
+    // Перевірка, що фасад не втрачає детальну інформацію про місця.
+    [Fact]
+    public async Task GetTripByIdAsync_DetailedTrip_PreservesSeatInformation()
+    {
+        const string json = """
+        {
+            "id": 5,
+            "fromCity": "Київ",
+            "toCity": "Львів",
+            "departureAt": "2026-12-12T08:00:00",
+            "arrivalAt": "2026-12-12T14:00:00",
+            "stops": "Житомир",
+            "platform": "Платформа 2",
+            "price": 700,
+            "totalSeats": 3,
+            "availableSeats": 2,
+            "seats": [
+                {
+                    "seatNumber": "1",
+                    "isAvailable": true
+                },
+                {
+                    "seatNumber": "2",
+                    "isAvailable": true
+                },
+                {
+                    "seatNumber": "3",
+                    "isAvailable": false
+                }
+            ]
+        }
+        """;
+
+        var handler = new FakeHttpMessageHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    json,
+                    Encoding.UTF8,
+                    "application/json")
+            });
+
+        using var httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://localhost:5100")
+        };
+
+        var facade = new TripApiFacade(httpClient);
+
+        var result = await facade.GetTripByIdAsync(5);
+
+        Assert.NotNull(result);
+
+        // Перевіряємо фактичні дані, які повертає клієнтський фасад.
+        string serializedResult = JsonSerializer.Serialize(result);
+
+        using JsonDocument document =
+            JsonDocument.Parse(serializedResult);
+
+        JsonElement root = document.RootElement;
+
+        Assert.Equal(3, root.GetProperty("TotalSeats").GetInt32());
+        Assert.Equal(2, root.GetProperty("AvailableSeats").GetInt32());
+
+        JsonElement seats = root.GetProperty("Seats");
+
+        Assert.Equal(3, seats.GetArrayLength());
+        Assert.True(seats[0].GetProperty("IsAvailable").GetBoolean());
+        Assert.False(seats[2].GetProperty("IsAvailable").GetBoolean());
     }
 }
