@@ -77,3 +77,36 @@ Todo → In Progress → Review → Done.
 ## 6. Критерії завершення
 
 Завдання переходить у Done після перевірки реалізації, успішної збірки та проходження відповідних тестів.
+
+
+## 7. Роботи лабораторної №9 — стабілізація якості
+
+### Done
+
+| Завдання | Пріоритет | Class of Service | Результат |
+|---|---|---|---|
+| Усунення проблеми CSRF у ErrorModel | High | Expedite | Виконано |
+| Заміна app.Run() на await app.RunAsync() у Web | Medium | Standard | Виконано |
+| Заміна app.Run() на await app.RunAsync() в API | Medium | Standard | Виконано |
+| Обробка Promise у bookings.js | Medium | Standard | Виконано |
+| Перенесення WeatherForecast в іменований namespace | Medium | Standard | Виконано |
+| Повторний статичний аналіз SonarQube | Standard | Standard | Виконано |
+| Тестування продуктивності API через JMeter | Standard | Standard | Виконано |
+
+### Backlog
+
+| Завдання | Пріоритет | Class of Service | Статус |
+|---|---|---|---|
+| Перевірити рекомендацію static readonly у EF Migration (рядок 73) | Info | Intangible | Відкладено |
+| Перевірити рекомендацію static readonly у EF Migration (рядок 86) | Info | Intangible | Відкладено |
+| Перевірити рекомендацію static readonly у EF Migration (рядок 91) | Info | Intangible | Відкладено |
+| Перевірити рекомендацію static readonly у EF Migration (рядок 98) | Info | Intangible | Відкладено |
+
+### 8. Підсумок стабілізації
+
+Після виконання статичного аналізу SonarQube було виявлено 9 проблем. Після виправлень повторний аналіз показав 4 інформаційні рекомендації, пов'язані зі згенерованою міграцією Entity Framework.
+
+Під час тестування API за допомогою Apache JMeter виконано 200 основних запитів. Значення p95 становило 2 мс, відсоток помилок — 0%.
+
+Основні виявлені проблеми усунуто, результати перевірок зафіксовано.
+
