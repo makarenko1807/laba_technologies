@@ -1,0 +1,11 @@
+
+task_id,event,from_state,to_state,timestamp,actor,notes
+LR8-01,Started,Todo,In Progress,2026-12-11T03:39:15+02:00,Nastya,Час коміту з регресійним тестом bbb561a; фактичний час переходу не зафіксовано
+LR8-01,Submitted for review,In Progress,Review,,,Час переходу не зафіксовано
+LR8-01,Completed,Review,Done,,,Час переходу не зафіксовано
+LR8-02,Started,Todo,In Progress,,,Час переходу не зафіксовано
+LR8-02,Submitted for review,In Progress,Review,2026-12-11T03:43:11+02:00,Nastya,Коміт dede6df з виправленням TripResponse
+LR8-02,Completed,Review,Done,,,Час переходу не зафіксовано
+LR8-03,Started,Todo,In Progress,,,Час переходу не зафіксовано
+LR8-03,Submitted for review,In Progress,Review,,,Час переходу не зафіксовано
+LR8-03,Completed,Review,Done,,,Час переходу не зафіксовано
