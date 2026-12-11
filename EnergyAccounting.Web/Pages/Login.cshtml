@@ -1,0 +1,37 @@
+﻿@page
+@{
+    ViewData["Title"] = "Вхід";
+}
+
+<main class="container">
+    <section class="search-card auth-card">
+        <h2>Вхід до облікового запису</h2>
+
+        <form id="loginForm">
+            <div class="field">
+                <label for="email">Електронна пошта</label>
+                <input id="email" type="email" required>
+            </div>
+
+            <div class="field">
+                <label for="password">Пароль</label>
+                <input id="password" type="password" required>
+            </div>
+
+            <button class="search-button" type="submit">
+                Увійти
+            </button>
+        </form>
+
+        <p id="loginMessage"></p>
+
+        <p>
+            Ще немає облікового запису?
+            <a href="/Register">Зареєструватися</a>
+        </p>
+    </section>
+</main>
+
+@section Scripts {
+    <script src="~/js/login.js"></script>
+}

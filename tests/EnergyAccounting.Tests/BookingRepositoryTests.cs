@@ -58,7 +58,8 @@ public class BookingRepositoryTests
             TripId = 1,
             SeatId = "1",
             CreatedAt = DateTime.UtcNow,
-            Status = BookingState.Active
+            Status = BookingState.Active,
+            UserId = "test-user-1"
         };
 
         var foundSeat = await repository.FindSeatAsync(1, "1");
@@ -77,8 +78,7 @@ public class BookingRepositoryTests
         Assert.Equal("1", foundBooking.SeatId);
 
         // Перевіряємо отримання всіх бронювань
-        var bookings = await repository.GetAllAsync();
-
+        var bookings = await repository.GetByUserAsync("test-user-1");
         Assert.Single(bookings);
         Assert.Equal(1, bookings[0].TripId);
     }

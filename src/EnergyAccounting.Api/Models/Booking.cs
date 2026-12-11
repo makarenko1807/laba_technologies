@@ -9,6 +9,7 @@ public class Booking
 
     public string SeatId { get; set; } = string.Empty;
 
+    public string? UserId { get; set; }
     public DateTime CreatedAt { get; set; }
 
     // Статус бронювання: активне або скасоване

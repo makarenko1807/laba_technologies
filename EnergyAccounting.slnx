@@ -7,4 +7,5 @@
   <Folder Name="/tests/">
     <Project Path="tests/EnergyAccounting.Tests/EnergyAccounting.Tests.csproj" />
   </Folder>
+  <Project Path="EnergyAccounting.Web/EnergyAccounting.Web.csproj" Id="1139bc7a-b8e4-4fb2-bf77-524606337125" />
 </Solution>

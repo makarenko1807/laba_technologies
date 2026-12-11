@@ -1,3 +1,4 @@
+
 using EnergyAccounting.Api.Data;
 using EnergyAccounting.Api.Models;
 using Microsoft.EntityFrameworkCore;
@@ -36,15 +37,23 @@ public class BookingRepository : IBookingRepository
         await _context.SaveChangesAsync();
     }
 
-    public async Task<List<Booking>> GetAllAsync()
+    public async Task<List<Booking>> GetByUserAsync(string userId)
     {
         return await _context.Bookings
             .AsNoTracking()
+            .Include(b => b.Trip)
+            .Include(b => b.Seat)
+            .Where(b => b.UserId == userId)
+            .OrderByDescending(b => b.CreatedAt)
             .ToListAsync();
     }
-    public async Task<Booking?> FindByIdAsync(Guid id)
+
+    public async Task<Booking?> FindByIdAsync(Guid id, string userId)
     {
-        return await _context.Bookings.FirstOrDefaultAsync(b => b.Id == id);
+        return await _context.Bookings
+            .FirstOrDefaultAsync(b =>
+                b.Id == id &&
+                b.UserId == userId);
     }
 
     public async Task CancelAsync(Booking booking)

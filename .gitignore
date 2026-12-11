@@ -16,3 +16,17 @@
 *.db
 *.db-shm
 *.db-wal
+
+# SonarQube generated files
+.sonarqube/
+
+# .NET build files
+**/bin/
+**/obj/
+TestResults/
+.vs/
+**/TestResults/
+*.user
+*.suo
+*.db
+*.sqlite

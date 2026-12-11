@@ -1,14 +1,31 @@
-
-using System.Globalization;
-using System.Text.Json.Serialization;
 using EnergyAccounting.Api.Contracts;
 using EnergyAccounting.Api.Data;
 using EnergyAccounting.Api.Models;
-using EnergyAccounting.Api.Services;
 using EnergyAccounting.Api.Repositories;
+using EnergyAccounting.Api.Services;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
+using System.Text.Json.Serialization;
+using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddDbContext<AuthDbContext>(options =>
+    options.UseSqlite(AuthDatabasePath.GetConnectionString()));
+
+builder.Services
+    .AddIdentityApiEndpoints<IdentityUser>()
+    .AddEntityFrameworkStores<AuthDbContext>();
+builder.Services.AddAuthorization();
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("WebClient", policy =>
+    {
+        policy.WithOrigins("http://localhost:5155")
+              .AllowAnyHeader()
+              .AllowAnyMethod();
+    });
+});
 
 builder.Services.AddOpenApi();
 
@@ -31,7 +48,10 @@ builder.Services.AddScoped<TripSearchService>();
 
 var app = builder.Build();
 
-// Створення бази даних та початкових даних
+app.UseCors("WebClient");
+
+app.UseAuthentication();
+app.UseAuthorization();
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider
@@ -39,7 +59,27 @@ using (var scope = app.Services.CreateScope())
 
     await context.Database.EnsureCreatedAsync();
     await SeedData.InitializeAsync(context);
+    var userIdColumnExists = await context.Database
+    .SqlQueryRaw<int>(
+        "SELECT COUNT(*) AS Value FROM pragma_table_info('Bookings') WHERE name = 'UserId'")
+    .SingleAsync();
+
+    if (userIdColumnExists == 0)
+    {
+        await context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE Bookings ADD COLUMN UserId TEXT NULL");
+    }
+
+    await context.Database.ExecuteSqlRawAsync(
+        "CREATE INDEX IF NOT EXISTS IX_Bookings_UserId ON Bookings(UserId)");
+
+    var authContext = scope.ServiceProvider
+        .GetRequiredService<AuthDbContext>();
+
+    await authContext.Database.EnsureCreatedAsync();
 }
+app.MapGroup("/api/auth")
+    .MapIdentityApi<IdentityUser>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -70,11 +110,18 @@ app.MapGet("/weatherforecast", () =>
 // Створення бронювання
 app.MapPost("/api/bookings", async (
     BookingRequest request,
+    ClaimsPrincipal user,
     BookingService bookingService) =>
 {
+    var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+
+    if (string.IsNullOrEmpty(userId))
+        return Results.Unauthorized();
+
     var result = await bookingService.CreateBookingAsync(
         request.TripId,
-        request.SeatId);
+        request.SeatId,
+        userId);
 
     if (result.Status == BookingStatus.Created)
     {
@@ -89,22 +136,36 @@ app.MapPost("/api/bookings", async (
     }
 
     return Results.BadRequest(new { message = result.Message });
-});
-
+})
+.RequireAuthorization();
 // Отримання всіх бронювань
 app.MapGet("/api/bookings", async (
+    ClaimsPrincipal user,
     BookingService bookingService) =>
 {
-    var bookings = await bookingService.GetAllBookingsAsync();
+    var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+
+    if (string.IsNullOrEmpty(userId))
+        return Results.Unauthorized();
+
+    var bookings = await bookingService.GetUserBookingsAsync(userId);
+
     return Results.Ok(bookings);
-});
+})
+.RequireAuthorization();
 
 // Скасування бронювання
 app.MapPost("/api/bookings/{id:guid}/cancel", async (
     Guid id,
+    ClaimsPrincipal user,
     BookingService bookingService) =>
 {
-    var result = await bookingService.CancelBookingAsync(id);
+    var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+
+    if (string.IsNullOrEmpty(userId))
+        return Results.Unauthorized();
+
+    var result = await bookingService.CancelBookingAsync(id, userId);
 
     if (result.Status == BookingStatus.Cancelled)
     {
@@ -127,7 +188,8 @@ app.MapPost("/api/bookings/{id:guid}/cancel", async (
 
     return Results.BadRequest(new { message = result.Message });
 })
-.WithName("CancelBooking");
+.WithName("CancelBooking")
+.RequireAuthorization();
 
 // Пошук рейсів
 app.MapGet("/api/trips", async (
@@ -293,13 +355,4 @@ app.MapPut("/api/trips/{id:int}", async (
         statusCode: 500);
 })
 .WithName("UpdateTrip");
-app.Run();
-
-record WeatherForecast(
-    DateOnly Date,
-    int TemperatureC,
-    string? Summary)
-{
-    public int TemperatureF =>
-        32 + (int)(TemperatureC / 0.5556);
-}
+await app.RunAsync();

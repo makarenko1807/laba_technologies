@@ -1,0 +1,43 @@
+﻿@page
+@{
+    ViewData["Title"] = "Реєстрація";
+}
+
+<main class="container">
+    <section class="search-card auth-card">
+        <h2>Створення облікового запису</h2>
+
+        <form id="registerForm">
+            <div class="field">
+                <label for="email">Електронна пошта</label>
+                <input id="email" type="email" required>
+            </div>
+
+            <div class="field">
+                <label for="password">Пароль</label>
+                <input id="password" type="password"
+                       minlength="6" required>
+            </div>
+
+            <div class="field">
+                <label for="confirmPassword">Повторіть пароль</label>
+                <input id="confirmPassword" type="password"
+                       minlength="6" required>
+            </div>
+
+            <button class="search-button" type="submit">
+                Зареєструватися
+            </button>
+        </form>
+
+        <p id="registerMessage"></p>
+        <p>
+            Вже маєте обліковий запис?
+            <a href="/Login">Увійти</a>
+        </p>
+    </section>
+</main>
+
+@section Scripts {
+    <script src="~/js/register.js"></script>
+}

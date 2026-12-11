@@ -1,4 +1,5 @@
-﻿using EnergyAccounting.Api.Data;
+﻿
+using EnergyAccounting.Api.Data;
 using EnergyAccounting.Api.Models;
 using EnergyAccounting.Api.Services;
 using EnergyAccounting.Api.Repositories;
@@ -8,6 +9,8 @@ namespace EnergyAccounting.Tests;
 
 public class BookingTests
 {
+    private const string TestUserId = "test-user-1";
+
     private static InMemoryBookingRepository CreateRepository()
     {
         return new InMemoryBookingRepository(new List<Seat>
@@ -49,14 +52,14 @@ public class BookingTests
         var repository = CreateRepository();
         var service = new BookingService(repository);
 
-        var result = await service.CreateBookingAsync(1, "1");
+        var result = await service.CreateBookingAsync(1, "1", TestUserId);
 
         Assert.Equal(BookingStatus.Created, result.Status);
         Assert.NotNull(result.Booking);
         Assert.Equal(1, result.Booking.TripId);
         Assert.Equal("1", result.Booking.SeatId);
 
-        var bookings = await service.GetAllBookingsAsync();
+        var bookings = await service.GetUserBookingsAsync(TestUserId);
         Assert.Single(bookings);
     }
 
@@ -66,14 +69,14 @@ public class BookingTests
         var repository = CreateRepository();
         var service = new BookingService(repository);
 
-        await service.CreateBookingAsync(1, "1");
+        await service.CreateBookingAsync(1, "1", TestUserId);
 
-        var result = await service.CreateBookingAsync(1, "1");
+        var result = await service.CreateBookingAsync(1, "1", TestUserId);
 
         Assert.Equal(BookingStatus.Conflict, result.Status);
         Assert.Null(result.Booking);
 
-        var bookings = await service.GetAllBookingsAsync();
+        var bookings = await service.GetUserBookingsAsync(TestUserId);
         Assert.Single(bookings);
     }
 
@@ -83,15 +86,15 @@ public class BookingTests
         var repository = CreateRepository();
         var service = new BookingService(repository);
 
-        await service.CreateBookingAsync(1, "1");
+        await service.CreateBookingAsync(1, "1", TestUserId);
 
-        var result = await service.CreateBookingAsync(2, "1");
+        var result = await service.CreateBookingAsync(2, "1", TestUserId);
 
         Assert.Equal(BookingStatus.Created, result.Status);
         Assert.NotNull(result.Booking);
         Assert.Equal(2, result.Booking.TripId);
 
-        var bookings = await service.GetAllBookingsAsync();
+        var bookings = await service.GetUserBookingsAsync(TestUserId);
         Assert.Equal(2, bookings.Count);
     }
 
@@ -101,12 +104,12 @@ public class BookingTests
         var repository = CreateRepository();
         var service = new BookingService(repository);
 
-        var result = await service.CreateBookingAsync(0, "1");
+        var result = await service.CreateBookingAsync(0, "1", TestUserId);
 
         Assert.Equal(BookingStatus.Invalid, result.Status);
         Assert.Null(result.Booking);
 
-        var bookings = await service.GetAllBookingsAsync();
+        var bookings = await service.GetUserBookingsAsync(TestUserId);
         Assert.Empty(bookings);
     }
 
@@ -116,12 +119,12 @@ public class BookingTests
         var repository = CreateRepository();
         var service = new BookingService(repository);
 
-        var result = await service.CreateBookingAsync(1, "");
+        var result = await service.CreateBookingAsync(1, "", TestUserId);
 
         Assert.Equal(BookingStatus.Invalid, result.Status);
         Assert.Null(result.Booking);
 
-        var bookings = await service.GetAllBookingsAsync();
+        var bookings = await service.GetUserBookingsAsync(TestUserId);
         Assert.Empty(bookings);
     }
 
@@ -131,7 +134,7 @@ public class BookingTests
         var repository = CreateRepository();
         var service = new BookingService(repository);
 
-        var result = await service.CreateBookingAsync(1, "99");
+        var result = await service.CreateBookingAsync(1, "99", TestUserId);
 
         Assert.Equal(BookingStatus.Invalid, result.Status);
         Assert.Null(result.Booking);
@@ -143,30 +146,32 @@ public class BookingTests
         var repository = CreateRepository();
         var service = new BookingService(repository);
 
-        var result = await service.CreateBookingAsync(1, "3");
+        var result = await service.CreateBookingAsync(1, "3", TestUserId);
 
         Assert.Equal(BookingStatus.Invalid, result.Status);
         Assert.Null(result.Booking);
     }
 
-    // Тести Учасника 3 (Спринт S1): скасування бронювання
+    // Тести скасування бронювання
     [Fact]
     public async Task CancelBookingAsync_ActiveBooking_CancelsAndFreesSeat()
     {
         var repository = CreateRepository();
         var service = new BookingService(repository);
 
-        var created = await service.CreateBookingAsync(1, "1");
+        var created = await service.CreateBookingAsync(1, "1", TestUserId);
         Assert.Equal(BookingStatus.Created, created.Status);
 
-        var cancelled = await service.CancelBookingAsync(created.Booking!.Id);
+        var cancelled = await service.CancelBookingAsync(
+            created.Booking!.Id,
+            TestUserId);
 
         Assert.Equal(BookingStatus.Cancelled, cancelled.Status);
         Assert.Equal(BookingState.Cancelled, cancelled.Booking!.Status);
         Assert.NotNull(cancelled.Booking.CancelledAt);
 
-        // Перевіряємо, що місце "1" знову вільне для бронювання
-        var rebooked = await service.CreateBookingAsync(1, "1");
+        // Перевіряємо, що місце знову доступне
+        var rebooked = await service.CreateBookingAsync(1, "1", TestUserId);
         Assert.Equal(BookingStatus.Created, rebooked.Status);
     }
 
@@ -176,10 +181,13 @@ public class BookingTests
         var repository = CreateRepository();
         var service = new BookingService(repository);
 
-        var created = await service.CreateBookingAsync(1, "1");
-        await service.CancelBookingAsync(created.Booking!.Id);
+        var created = await service.CreateBookingAsync(1, "1", TestUserId);
 
-        var secondAttempt = await service.CancelBookingAsync(created.Booking!.Id);
+        await service.CancelBookingAsync(created.Booking!.Id, TestUserId);
+
+        var secondAttempt = await service.CancelBookingAsync(
+            created.Booking!.Id,
+            TestUserId);
 
         Assert.Equal(BookingStatus.Conflict, secondAttempt.Status);
     }

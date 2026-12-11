@@ -1,0 +1,82 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Головна";
+}
+
+
+<section class="hero">
+    <div class="hero-content">
+        <span class="eyebrow">ENERGY ACCOUNTING</span>
+        <h1>Подорожуй комфортно разом з нами</h1>
+        <p>Знаходь автобусні рейси, обирай зручні місця та бронюй квитки онлайн.</p>
+    </div>
+</section>
+
+<main class="container">
+
+    <section class="search-card">
+        <h2>Знайти автобусний рейс</h2>
+
+        <form id="searchForm">
+            <div class="search-fields">
+                <div class="field">
+                    <label for="departure">Місто відправлення</label>
+                    <input id="departure" type="text"
+                           placeholder="Наприклад, Київ">
+                </div>
+
+                <div class="field">
+                    <label for="destination">Місто прибуття</label>
+                    <input id="destination" type="text"
+                           placeholder="Наприклад, Львів">
+                </div>
+
+                <div class="field">
+                    <label for="date">Дата подорожі</label>
+                    <input id="date" type="date">
+                </div>
+
+                <button type="submit" class="search-button">
+                    Знайти рейси
+                </button>
+            </div>
+        </form>
+    </section>
+
+    <section class="features">
+        <div class="feature">
+            <span>🚌</span>
+            <h3>Зручні рейси</h3>
+            <p>Переглядай доступні автобусні маршрути.</p>
+        </div>
+
+        <div class="feature">
+            <span>💺</span>
+            <h3>Вибір місць</h3>
+            <p>Обирай місця відповідно до своїх побажань.</p>
+        </div>
+
+        <div class="feature">
+            <span>🎫</span>
+            <h3>Бронювання</h3>
+            <p>Бронюй квитки в декілька натискань.</p>
+        </div>
+    </section>
+
+    <section class="results">
+        <h2>Доступні рейси</h2>
+
+        <div id="tripsList" class="trips-list">
+            <p class="empty-message">
+                Введіть напрямок подорожі та натисніть «Знайти рейси».
+            </p>
+        </div>
+    </section>
+
+</main>
+
+@section Scripts {
+    <script src="~/js/trips.js"></script>
+    <script src="~/js/auth.js"></script>
+}

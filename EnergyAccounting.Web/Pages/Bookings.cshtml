@@ -1,0 +1,24 @@
+﻿@page
+@{
+    ViewData["Title"] = "Мої бронювання";
+}
+
+<main class="container">
+    <section class="results">
+        <h1>Мої бронювання</h1>
+        <p>Перегляд створених бронювань та керування ними.</p>
+
+        <button type="button" class="search-button"
+                onclick="loadBookings()">
+            Оновити список
+        </button>
+
+        <div id="bookingsList" class="trips-list">
+            <p class="empty-message">Завантаження бронювань...</p>
+        </div>
+    </section>
+</main>
+
+@section Scripts {
+    <script src="~/js/bookings.js"></script>
+}

@@ -1,3 +1,4 @@
+
 using EnergyAccounting.Api.Models;
 using EnergyAccounting.Api.Repositories;
 
@@ -14,34 +15,29 @@ public class BookingService
 
     public async Task<BookingResult> CreateBookingAsync(
         int tripId,
-        string? seatId)
+        string? seatId,
+        string userId)
     {
-        if (tripId <= 0 || string.IsNullOrWhiteSpace(seatId))
+        if (tripId <= 0 ||
+            string.IsNullOrWhiteSpace(seatId) ||
+            string.IsNullOrWhiteSpace(userId))
         {
             return new BookingResult(
                 BookingStatus.Invalid,
                 null,
-                "Некоректний ID рейсу або номер місця.");
+                "Некоректні дані бронювання.");
         }
 
         seatId = seatId.Trim();
 
         var seat = await _bookingRepository.FindSeatAsync(tripId, seatId);
 
-        if (seat == null)
+        if (seat == null || !seat.IsAvailable)
         {
             return new BookingResult(
                 BookingStatus.Invalid,
                 null,
-                "Вказане місце не знайдено на цьому рейсі.");
-        }
-
-        if (!seat.IsAvailable)
-        {
-            return new BookingResult(
-                BookingStatus.Invalid,
-                null,
-                "Це місце недоступне для бронювання.");
+                "Місце недоступне для бронювання.");
         }
 
         var existingBooking = await _bookingRepository.FindActiveAsync(
@@ -61,6 +57,7 @@ public class BookingService
             Id = Guid.NewGuid(),
             TripId = tripId,
             SeatId = seatId,
+            UserId = userId,
             Status = BookingState.Active,
             CreatedAt = DateTime.UtcNow
         };
@@ -73,7 +70,9 @@ public class BookingService
             "Бронювання успішно створено.");
     }
 
-    public async Task<BookingResult> CancelBookingAsync(Guid bookingId)
+    public async Task<BookingResult> CancelBookingAsync(
+        Guid bookingId,
+        string userId)
     {
         if (bookingId == Guid.Empty)
         {
@@ -83,14 +82,16 @@ public class BookingService
                 "Некоректний ідентифікатор бронювання.");
         }
 
-        var booking = await _bookingRepository.FindByIdAsync(bookingId);
+        var booking = await _bookingRepository.FindByIdAsync(
+            bookingId,
+            userId);
 
         if (booking == null)
         {
             return new BookingResult(
                 BookingStatus.NotFound,
                 null,
-                "Бронювання з таким ID не знайдено.");
+                "Бронювання не знайдено.");
         }
 
         if (booking.Status == BookingState.Cancelled)
@@ -109,9 +110,9 @@ public class BookingService
             "Бронювання успішно скасовано, місце звільнено.");
     }
 
-    public async Task<List<Booking>> GetAllBookingsAsync()
+    public async Task<List<Booking>> GetUserBookingsAsync(string userId)
     {
-        return await _bookingRepository.GetAllAsync();
+        return await _bookingRepository.GetByUserAsync(userId);
     }
 }
 

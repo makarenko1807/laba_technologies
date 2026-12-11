@@ -25,6 +25,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Trip>(entity =>
         {
             entity.HasKey(trip => trip.Id);
+            
 
             entity.Property(trip => trip.FromCity)
                 .IsRequired()
@@ -77,7 +78,10 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Booking>(entity =>
         {
             entity.HasKey(booking => booking.Id);
+            entity.Property(booking => booking.UserId)
+    .HasMaxLength(450);
 
+            entity.HasIndex(booking => booking.UserId);
             entity.Property(booking => booking.SeatId)
                 .IsRequired()
                 .HasMaxLength(10);

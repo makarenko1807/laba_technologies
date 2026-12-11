@@ -1,3 +1,4 @@
+
 using EnergyAccounting.Api.Models;
 
 namespace EnergyAccounting.Api.Repositories;
@@ -42,6 +43,18 @@ public class InMemoryBookingRepository : IBookingRepository
         }
     }
 
+    public Task<Booking?> FindByIdAsync(Guid id, string userId)
+    {
+        lock (_lock)
+        {
+            var booking = _bookings.FirstOrDefault(b =>
+                b.Id == id &&
+                b.UserId == userId);
+
+            return Task.FromResult(booking);
+        }
+    }
+
     public Task AddAsync(Booking booking)
     {
         lock (_lock)
@@ -52,31 +65,35 @@ public class InMemoryBookingRepository : IBookingRepository
         return Task.CompletedTask;
     }
 
-    public Task<List<Booking>> GetAllAsync()
+    public Task<List<Booking>> GetByUserAsync(string userId)
     {
         lock (_lock)
         {
-            return Task.FromResult(_bookings.ToList());
+            var bookings = _bookings
+                .Where(b => b.UserId == userId)
+                .ToList();
+
+            return Task.FromResult(bookings);
         }
-    }
-    public Task<Booking?> FindByIdAsync(Guid id)
-    {
-        var booking = _bookings.FirstOrDefault(b => b.Id == id);
-        return Task.FromResult(booking);
     }
 
     public Task CancelAsync(Booking booking)
     {
-        booking.Status = BookingState.Cancelled;
-        booking.CancelledAt = DateTime.UtcNow;
-
-        var seat = _seats.FirstOrDefault(s =>
-            s.TripId == booking.TripId &&
-            s.SeatNumber.Equals(booking.SeatId, StringComparison.OrdinalIgnoreCase));
-
-        if (seat != null)
+        lock (_lock)
         {
-            seat.IsAvailable = true;
+            booking.Status = BookingState.Cancelled;
+            booking.CancelledAt = DateTime.UtcNow;
+
+            var seat = _seats.FirstOrDefault(s =>
+                s.TripId == booking.TripId &&
+                s.SeatNumber.Equals(
+                    booking.SeatId,
+                    StringComparison.OrdinalIgnoreCase));
+
+            if (seat != null)
+            {
+                seat.IsAvailable = true;
+            }
         }
 
         return Task.CompletedTask;
