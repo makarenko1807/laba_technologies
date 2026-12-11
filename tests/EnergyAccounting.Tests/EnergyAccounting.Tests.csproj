@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\EnergyAccounting.Api\EnergyAccounting.Api.csproj" />
+    <ProjectReference Include="..\..\src\EnergyAccounting.Client\EnergyAccounting.Client.csproj" />
   </ItemGroup>
 
   <ItemGroup>
