@@ -173,6 +173,61 @@ app.MapGet("/api/trips", async (
 })
 .WithName("SearchTrips");
 
+//доповнення лр7: отримання детальної інформації про рейс
+app.MapGet("/api/trips/{id:int}", async (
+    int id,
+    TripSearchService tripSearchService) =>
+{
+    if (id <= 0)
+    {
+        return Results.BadRequest(new
+        {
+            message = "ID рейсу має бути додатним числом."
+        });
+    }
+
+    var trip = await tripSearchService.GetDetailsAsync(id);
+
+    if (trip == null)
+    {
+        return Results.NotFound(new
+        {
+            message = "Рейс із таким ID не знайдено."
+        });
+    }
+
+    var response = new TripDetailsResponse
+    {
+        Id = trip.Id,
+        FromCity = trip.FromCity,
+        ToCity = trip.ToCity,
+        DepartureAt = trip.DepartureAt,
+        ArrivalAt = trip.ArrivalAt,
+        Stops = trip.Stops,
+        Platform = trip.Platform,
+        Price = trip.Price,
+        TotalSeats = trip.Seats.Count,
+        AvailableSeats = trip.Seats.Count(seat =>
+            seat.IsAvailable &&
+            !seat.Bookings.Any(booking =>
+                booking.Status == BookingState.Active)),
+        Seats = trip.Seats
+            .OrderBy(seat => seat.SeatNumber)
+            .Select(seat => new TripSeatResponse
+            {
+                SeatNumber = seat.SeatNumber,
+                IsAvailable =
+                    seat.IsAvailable &&
+                    !seat.Bookings.Any(booking =>
+                        booking.Status == BookingState.Active)
+            })
+            .ToList()
+    };
+
+    return Results.Ok(response);
+})
+.WithName("GetTripDetails");
+
 app.Run();
 
 record WeatherForecast(

@@ -1,12 +1,10 @@
-
-
 using EnergyAccounting.Api.Data;
 using EnergyAccounting.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnergyAccounting.Api.Services;
 
-//доповнення лр4
+//доповнення лр7
 public class TripSearchService
 {
     private readonly AppDbContext _context;
@@ -24,7 +22,6 @@ public class TripSearchService
         IQueryable<Trip> query = _context.Trips
             .AsNoTracking();
 
-        //доповнення лр4: фільтрація за датою
         if (date.HasValue)
         {
             DateTime selectedDate =
@@ -34,12 +31,10 @@ public class TripSearchService
                 trip.DepartureAt.Date == selectedDate);
         }
 
-        // Отримуємо рейси з бази даних
         List<Trip> trips = await query
             .OrderBy(trip => trip.DepartureAt)
             .ToListAsync();
 
-        //доповнення лр4: пошук за містом відправлення
         if (!string.IsNullOrWhiteSpace(from))
         {
             string departureCity = from.Trim();
@@ -51,7 +46,6 @@ public class TripSearchService
                 .ToList();
         }
 
-        //доповнення лр4: пошук за містом прибуття
         if (!string.IsNullOrWhiteSpace(to))
         {
             string arrivalCity = to.Trim();
@@ -64,5 +58,20 @@ public class TripSearchService
         }
 
         return trips;
+    }
+
+    //доповнення лр7: отримання рейсу з місцями та бронюваннями
+    public async Task<Trip?> GetDetailsAsync(int id)
+    {
+        if (id <= 0)
+        {
+            return null;
+        }
+
+        return await _context.Trips
+            .AsNoTracking()
+            .Include(trip => trip.Seats)
+                .ThenInclude(seat => seat.Bookings)
+            .FirstOrDefaultAsync(trip => trip.Id == id);
     }
 }
