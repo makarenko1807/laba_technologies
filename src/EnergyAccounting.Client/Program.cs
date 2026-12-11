@@ -495,6 +495,20 @@ namespace EnergyAccounting.Client
         public string Stops { get; set; } = string.Empty;
         public string Platform { get; set; } = string.Empty;
         public decimal Price { get; set; }
+
+        //доповнення лр8
+        // Детальна інформація про кількість і доступність місць.
+        public int TotalSeats { get; set; }
+        public int AvailableSeats { get; set; }
+        public List<TripSeatResponse> Seats { get; set; } = new();
+    }
+
+    //доповнення лр8
+    // Модель одного місця у детальній інформації про рейс.
+    public class TripSeatResponse
+    {
+        public string SeatNumber { get; set; } = string.Empty;
+        public bool IsAvailable { get; set; }
     }
 
     public class BookingHistoryItem
