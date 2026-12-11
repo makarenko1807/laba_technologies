@@ -1,4 +1,5 @@
 
+
 using EnergyAccounting.Api.Data;
 using EnergyAccounting.Api.Models;
 using Microsoft.EntityFrameworkCore;
@@ -23,24 +24,6 @@ public class TripSearchService
         IQueryable<Trip> query = _context.Trips
             .AsNoTracking();
 
-        //доповнення лр4: фільтрація за містом відправлення
-        if (!string.IsNullOrWhiteSpace(from))
-        {
-            string departureCity = from.Trim().ToLower();
-
-            query = query.Where(trip =>
-                trip.FromCity.ToLower().Contains(departureCity));
-        }
-
-        //доповнення лр4: фільтрація за містом прибуття
-        if (!string.IsNullOrWhiteSpace(to))
-        {
-            string arrivalCity = to.Trim().ToLower();
-
-            query = query.Where(trip =>
-                trip.ToCity.ToLower().Contains(arrivalCity));
-        }
-
         //доповнення лр4: фільтрація за датою
         if (date.HasValue)
         {
@@ -51,8 +34,35 @@ public class TripSearchService
                 trip.DepartureAt.Date == selectedDate);
         }
 
-        return await query
+        // Отримуємо рейси з бази даних
+        List<Trip> trips = await query
             .OrderBy(trip => trip.DepartureAt)
             .ToListAsync();
+
+        //доповнення лр4: пошук за містом відправлення
+        if (!string.IsNullOrWhiteSpace(from))
+        {
+            string departureCity = from.Trim();
+
+            trips = trips
+                .Where(trip => trip.FromCity.Contains(
+                    departureCity,
+                    StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        //доповнення лр4: пошук за містом прибуття
+        if (!string.IsNullOrWhiteSpace(to))
+        {
+            string arrivalCity = to.Trim();
+
+            trips = trips
+                .Where(trip => trip.ToCity.Contains(
+                    arrivalCity,
+                    StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        return trips;
     }
 }

@@ -1,3 +1,4 @@
+
 using System.Globalization;
 using System.Text.Json.Serialization;
 using EnergyAccounting.Api.Contracts;
@@ -9,38 +10,33 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Налаштування OpenAPI
 builder.Services.AddOpenApi();
 
-// Ігнорування циклічних посилань EF Core під час серіалізації JSON
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
-    options.SerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+    options.SerializerOptions.ReferenceHandler =
+        ReferenceHandler.IgnoreCycles;
 });
 
-// Підключення бази даних SQLite
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(DatabasePath.GetConnectionString()));
 
-// Реєстрація репозиторію та сервісів
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<TripSearchService>();
 
 var app = builder.Build();
 
-// Створення бази та додавання початкових даних
+// Створення бази даних та початкових даних
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider
         .GetRequiredService<AppDbContext>();
 
     await context.Database.EnsureCreatedAsync();
-
     await SeedData.InitializeAsync(context);
 }
 
-// Налаштування OpenAPI
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -56,8 +52,7 @@ var summaries = new[]
 app.MapGet("/weatherforecast", () =>
 {
     var forecast = Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
+        new WeatherForecast(
             DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
             Random.Shared.Next(-20, 55),
             summaries[Random.Shared.Next(summaries.Length)]
@@ -68,7 +63,7 @@ app.MapGet("/weatherforecast", () =>
 })
 .WithName("GetWeatherForecast");
 
-// Створення бронювання через BookingService та Repository
+// Створення бронювання
 app.MapPost("/api/bookings", async (
     BookingRequest request,
     BookingService bookingService) =>
@@ -77,24 +72,19 @@ app.MapPost("/api/bookings", async (
         request.TripId,
         request.SeatId);
 
-    return result.Status switch
+    if (result.Status == BookingStatus.Created)
     {
-        BookingStatus.Created => Results.Created(
+        return Results.Created(
             $"/api/bookings/{result.Booking!.Id}",
-            result.Booking),
+            result.Booking);
+    }
 
-        BookingStatus.Conflict => Results.Conflict(new
-        {
-            message = result.Message
-        }),
+    if (result.Status == BookingStatus.Conflict)
+    {
+        return Results.Conflict(new { message = result.Message });
+    }
 
-        BookingStatus.Invalid => Results.BadRequest(new
-        {
-            message = result.Message
-        }),
-
-        _ => Results.BadRequest()
-    };
+    return Results.BadRequest(new { message = result.Message });
 });
 
 // Отримання всіх бронювань
@@ -102,44 +92,40 @@ app.MapGet("/api/bookings", async (
     BookingService bookingService) =>
 {
     var bookings = await bookingService.GetAllBookingsAsync();
-
     return Results.Ok(bookings);
 });
 
-// Скасування бронювання (Учасник 3, Спринт S1)
+// Скасування бронювання
 app.MapPost("/api/bookings/{id:guid}/cancel", async (
     Guid id,
     BookingService bookingService) =>
 {
     var result = await bookingService.CancelBookingAsync(id);
 
-    return result.Status switch
+    if (result.Status == BookingStatus.Cancelled)
     {
-        BookingStatus.Cancelled => Results.Ok(new
+        return Results.Ok(new
         {
             message = result.Message,
             booking = result.Booking
-        }),
+        });
+    }
 
-        BookingStatus.NotFound => Results.NotFound(new
-        {
-            message = result.Message
-        }),
+    if (result.Status == BookingStatus.NotFound)
+    {
+        return Results.NotFound(new { message = result.Message });
+    }
 
-        BookingStatus.Conflict => Results.Conflict(new
-        {
-            message = result.Message
-        }),
+    if (result.Status == BookingStatus.Conflict)
+    {
+        return Results.Conflict(new { message = result.Message });
+    }
 
-        _ => Results.BadRequest(new
-        {
-            message = result.Message
-        })
-    };
+    return Results.BadRequest(new { message = result.Message });
 })
 .WithName("CancelBooking");
 
-// Пошук автобусних рейсів
+// Пошук рейсів
 app.MapGet("/api/trips", async (
     string? from,
     string? to,
@@ -148,7 +134,6 @@ app.MapGet("/api/trips", async (
 {
     DateOnly? searchDate = null;
 
-    // Перевірка формату дати
     if (!string.IsNullOrWhiteSpace(date))
     {
         if (!DateOnly.TryParseExact(
@@ -172,7 +157,6 @@ app.MapGet("/api/trips", async (
         to,
         searchDate);
 
-    // Перетворення моделей рейсів на DTO
     var response = trips.Select(trip => new TripResponse
     {
         Id = trip.Id,
