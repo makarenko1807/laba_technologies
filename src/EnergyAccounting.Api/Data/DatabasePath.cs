@@ -5,16 +5,17 @@ public static class DatabasePath
 {
     public static string GetDatabaseFilePath()
     {
+        string? testMode = Environment.GetEnvironmentVariable(
+            "ENERGYACCOUNTING_TEST_DB");
+
         string localFolder = Environment.GetFolderPath(
             Environment.SpecialFolder.LocalApplicationData);
 
         if (string.IsNullOrWhiteSpace(localFolder))
         {
-            localFolder = Environment.GetFolderPath(
-                Environment.SpecialFolder.UserProfile);
-
             localFolder = Path.Combine(
-                localFolder,
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder.UserProfile),
                 ".local",
                 "share");
         }
@@ -25,9 +26,12 @@ public static class DatabasePath
 
         Directory.CreateDirectory(databaseFolder);
 
-        return Path.Combine(
-            databaseFolder,
-            "energyaccounting.db");
+        string fileName = string.Equals(
+            testMode, "true", StringComparison.OrdinalIgnoreCase)
+            ? "energyaccounting-test.db"
+            : "energyaccounting.db";
+
+        return Path.Combine(databaseFolder, fileName);
     }
 
     public static string GetConnectionString()
