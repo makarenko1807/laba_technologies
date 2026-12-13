@@ -2,6 +2,16 @@
 const API_URL = "http://localhost:5100/api";
 
 const bookingsList = document.getElementById("bookingsList");
+const accountEmail = document.getElementById("accountEmail");
+
+if (accountEmail) {
+    accountEmail.textContent =
+        localStorage.getItem("userEmail") || "Не вказано";
+}
+
+if (!localStorage.getItem("accessToken")) {
+    window.location.href = "/Login";
+}
 
 // Завантаження бронювань поточного користувача
 async function loadBookings() {

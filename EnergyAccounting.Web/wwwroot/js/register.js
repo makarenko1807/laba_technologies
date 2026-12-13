@@ -38,6 +38,17 @@ registerForm.addEventListener("submit", async function (event) {
             throw new Error(messages);
         }
 
+        const roleResponse = await fetch(
+            `${API_URL}/auth/assign-passenger?email=${encodeURIComponent(email)}`,
+            {
+                method: "POST"
+            }
+        );
+
+        if (!roleResponse.ok) {
+            throw new Error("Обліковий запис створено, але не вдалося призначити роль.");
+        }
+
         registerMessage.textContent =
             "Реєстрація успішна! Тепер увійдіть у свій обліковий запис.";
 
