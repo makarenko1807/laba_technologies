@@ -1,0 +1,275 @@
+
+@page
+@{
+    ViewData["Title"] = "Адмінпанель";
+}
+
+<main class="container admin-page">
+
+    <section class="admin-heading">
+        <div>
+            <span class="section-eyebrow">BUSLY MANAGEMENT</span>
+            <h1>Панель адміністратора</h1>
+            <p>Керування рейсами, перевізниками, пасажирами та бронюваннями.</p>
+        </div>
+    </section>
+
+    <!-- Статистика -->
+    <section class="admin-stats" id="adminStats">
+        <article class="admin-stat-card">
+            <span>Рейси</span>
+            <strong id="statTrips">—</strong>
+        </article>
+
+        <article class="admin-stat-card">
+            <span>Пасажири</span>
+            <strong id="statPassengers">—</strong>
+        </article>
+
+        <article class="admin-stat-card">
+            <span>Усі бронювання</span>
+            <strong id="statBookings">—</strong>
+        </article>
+
+        <article class="admin-stat-card">
+            <span>Активні бронювання</span>
+            <strong id="statActiveBookings">—</strong>
+        </article>
+
+        <article class="admin-stat-card">
+            <span>Зайняті місця</span>
+            <strong id="statOccupied">—</strong>
+        </article>
+
+        <article class="admin-stat-card">
+            <span>Вільні місця</span>
+            <strong id="statAvailable">—</strong>
+        </article>
+
+        <article class="admin-stat-card">
+            <span>Заповненість</span>
+            <strong id="statOccupancy">—</strong>
+        </article>
+    </section>
+
+    <!-- Керування рейсами -->
+    <section class="admin-section">
+        <div class="admin-section-heading">
+            <div>
+                <h2>Керування рейсами</h2>
+                <p>Створення, редагування та скасування рейсів.</p>
+            </div>
+
+            <button type="button"
+                    class="search-button"
+                    id="newTripButton">
+                Додати рейс
+            </button>
+        </div>
+
+        <div id="tripFormContainer"
+             class="admin-form-container"
+             hidden>
+
+            <h3 id="tripFormTitle">Новий рейс</h3>
+
+            <form id="tripForm" class="admin-trip-form">
+                <input type="hidden" id="tripId">
+
+                <label for="fromCity">Місто відправлення</label>
+                <input id="fromCity" required maxlength="100">
+
+                <label for="toCity">Місто прибуття</label>
+                <input id="toCity" required maxlength="100">
+
+                <label for="departureAt">Дата та час відправлення</label>
+                <input id="departureAt"
+                       type="datetime-local"
+                       required>
+
+                <label for="arrivalAt">Дата та час прибуття</label>
+                <input id="arrivalAt"
+                       type="datetime-local"
+                       required>
+
+                <label for="stops">Проміжні зупинки</label>
+                <input id="stops"
+                       maxlength="500"
+                       placeholder="Наприклад: Рівне, Львів">
+
+                <label for="platform">Платформа</label>
+                <input id="platform"
+                       maxlength="100"
+                       placeholder="Наприклад: 2">
+
+                <label for="price">Вартість квитка, грн</label>
+                <input id="price"
+                       type="number"
+                       min="0.01"
+                       step="0.01"
+                       required>
+
+                <!-- доповнення v1.0 — тип рейсу -->
+                <label for="tripType">Тип рейсу</label>
+                <select id="tripType" required>
+                    <option value="Local">Внутрішній</option>
+                    <option value="International">Міжнародний</option>
+                </select>
+
+                <!-- доповнення v1.0 — перевізник -->
+                <label for="carrierId">Перевізник</label>
+                <select id="carrierId">
+                    <option value="">Не обрано</option>
+                </select>
+
+                <label for="seatNumbers">Номери місць через кому</label>
+                <input id="seatNumbers"
+                       placeholder="1, 2, 3, 4, 5">
+
+                <p class="search-footnote">
+                    Під час редагування залиш порожнім поле місць,
+                    якщо не потрібно змінювати їхню кількість.
+                    Місця з бронюваннями видалити не можна.
+                </p>
+
+                <div class="admin-form-actions">
+                    <button type="submit"
+                            class="search-button"
+                            id="saveTripButton">
+                        Зберегти рейс
+                    </button>
+
+                    <button type="button"
+                            class="cancel-button"
+                            id="cancelTripEdit">
+                        Скасувати
+                    </button>
+                </div>
+
+                <p id="tripFormMessage" role="status"></p>
+            </form>
+        </div>
+
+        <div id="adminTripsList" class="admin-table-wrap">
+            <p>Завантаження рейсів...</p>
+        </div>
+    </section>
+
+    <!-- Керування перевізниками -->
+    <section class="admin-section">
+        <div class="admin-section-heading">
+            <div>
+                <h2>Перевізники</h2>
+                <p>Додавання та редагування інформації про перевізників.</p>
+            </div>
+        </div>
+
+        <div class="admin-form-container">
+            <form id="carrierForm" class="admin-trip-form">
+                <input type="hidden" id="carrierEditId">
+
+                <label for="carrierName">Назва перевізника</label>
+                <input id="carrierName"
+                       maxlength="150"
+                       required>
+
+                <label for="carrierPhone">Телефон</label>
+                <input id="carrierPhone"
+                       type="tel"
+                       maxlength="50">
+
+                <label for="carrierEmail">Email</label>
+                <input id="carrierEmail"
+                       type="email"
+                       maxlength="150">
+
+                <label>
+                    <input id="carrierIsActive"
+                           type="checkbox"
+                           checked>
+                    Активний перевізник
+                </label>
+
+                <div class="admin-form-actions">
+                    <button type="submit"
+                            class="search-button"
+                            id="saveCarrierButton">
+                        Зберегти перевізника
+                    </button>
+
+                    <button type="button"
+                            class="cancel-button"
+                            id="cancelCarrierEdit">
+                        Очистити форму
+                    </button>
+                </div>
+
+                <p id="carrierFormMessage" role="status"></p>
+            </form>
+        </div>
+
+        <div id="carriersTable" class="admin-table-wrap">
+            <p>Завантаження перевізників...</p>
+        </div>
+    </section>
+
+    <!-- Пасажири -->
+    <section class="admin-section">
+        <h2>Пасажири</h2>
+
+        <div id="passengersTable" class="admin-table-wrap">
+            <p>Завантаження пасажирів...</p>
+        </div>
+    </section>
+
+    <!-- Бронювання -->
+    <section class="admin-section">
+        <h2>Усі бронювання</h2>
+
+        <div id="bookingsTable" class="admin-table-wrap">
+            <p>Завантаження бронювань...</p>
+        </div>
+    </section>
+
+    <!-- Сповіщення -->
+    <section class="admin-section">
+        <h2>Сповіщення пасажирів</h2>
+
+        <p>
+            Надсилання повідомлення пасажирам, які мають активне
+            бронювання на обраний рейс.
+        </p>
+
+        <form id="notifyForm" class="admin-notify-form">
+            <label for="notifyTripId">Рейс</label>
+
+            <select id="notifyTripId" required>
+                <option value="">Оберіть рейс</option>
+            </select>
+
+            <label for="notifyTitle">Заголовок</label>
+
+            <input id="notifyTitle"
+                   maxlength="200"
+                   required
+                   placeholder="Наприклад: Зміна часу відправлення">
+
+            <label for="notifyMessage">Повідомлення</label>
+
+            <textarea id="notifyMessage"
+                      maxlength="2000"
+                      required
+                      placeholder="Введіть текст повідомлення"></textarea>
+
+            <button type="submit" class="search-button">
+                Надіслати сповіщення
+            </button>
+
+            <p id="notifyMessageResult" role="status"></p>
+        </form>
+    </section>
+</main>
+
+@section Scripts {
+    <script src="~/js/admin.js" asp-append-version="true"></script>
+}

@@ -19,9 +19,15 @@ public class Trip
 
     public decimal Price { get; set; }
 
-    // Місця, доступні на цьому рейсі
+    public string TripType { get; set; } = "Local";
+
+    public int? CarrierId { get; set; }
+
+    public Carrier? Carrier { get; set; }
+
+    public bool IsCancelled { get; set; }
+
     public List<Seat> Seats { get; set; } = new();
 
-    // Бронювання, створені для цього рейсу
     public List<Booking> Bookings { get; set; } = new();
 }

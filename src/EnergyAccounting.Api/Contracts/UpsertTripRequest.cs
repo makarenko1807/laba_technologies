@@ -1,7 +1,6 @@
 
 namespace EnergyAccounting.Api.Contracts;
 
-// Контракт для створення та редагування рейсу.
 public class UpsertTripRequest
 {
     public string FromCity { get; set; } = string.Empty;
@@ -18,8 +17,9 @@ public class UpsertTripRequest
 
     public decimal Price { get; set; }
 
-    // Номери місць, які потрібно створити для рейсу.
-    // Під час редагування порожній список означає
-    // збереження поточного набору місць.
+    public string TripType { get; set; } = "Local";
+
+    public int? CarrierId { get; set; }
+
     public List<string> SeatNumbers { get; set; } = new();
 }

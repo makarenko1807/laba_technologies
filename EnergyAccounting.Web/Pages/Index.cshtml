@@ -1,82 +1,262 @@
-﻿@page
+﻿
+@page
 @model IndexModel
 @{
-    ViewData["Title"] = "Головна";
+    ViewData["Title"] = "Знайди свій рейс";
 }
 
+<section class="hero-section">
+    <div class="hero-orb hero-orb-one"></div>
+    <div class="hero-orb hero-orb-two"></div>
 
-<section class="hero">
-    <div class="hero-content">
-        <span class="eyebrow">ENERGY ACCOUNTING</span>
-        <h1>Подорожуй комфортно разом з нами</h1>
-        <p>Знаходь автобусні рейси, обирай зручні місця та бронюй квитки онлайн.</p>
+    <div class="hero-inner">
+        <div class="hero-copy">
+            <div class="hero-kicker">
+                <span class="kicker-line"></span>
+                ПОДОРОЖУЙ ЛЕГКО
+            </div>
+
+            <h1>
+                Твоя наступна<br>
+                <span>пригода</span> ближче, ніж здається.
+            </h1>
+
+            <p>
+                Знаходь автобусні рейси, обирай найзручніше місце
+                та купуй квитки онлайн — без зайвих турбот.
+            </p>
+
+            <div class="hero-trust">
+                <div class="trust-avatars">
+                    <span>М</span><span>А</span><span>О</span>
+                </div>
+                <div>
+                    <strong>Плануй подорож зручно</strong>
+                    <small>Усе необхідне — в одному місці</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="hero-art" aria-hidden="true">
+            <div class="art-circle"></div>
+            <div class="art-route route-one"></div>
+            <div class="art-route route-two"></div>
+
+            <div class="art-ticket">
+                <div class="ticket-top">
+                    <span class="ticket-brand">busly.</span>
+                    <span class="ticket-label">YOUR NEXT TRIP</span>
+                </div>
+
+                <div class="ticket-cities">
+                    <strong>KYIV</strong>
+                    <span class="ticket-plane">✦</span>
+                    <strong>LVIV</strong>
+                </div>
+
+                <div class="ticket-line"><span></span></div>
+
+                <div class="ticket-bottom">
+                    <span>КОМФОРТНА ПОЇЗДКА</span>
+                    <span>№ 001</span>
+                </div>
+            </div>
+
+            <div class="art-spark spark-one">✳</div>
+            <div class="art-spark spark-two">✦</div>
+            <div class="art-caption">GO WHERE YOU FEEL ALIVE</div>
+        </div>
+    </div>
+
+    <div class="hero-bottom">
+        <span>01 / ЗНАЙДИ</span>
+        <span class="hero-bottom-line"></span>
+        <span>02 / ОБЕРИ</span>
+        <span class="hero-bottom-line"></span>
+        <span>03 / ПОДОРОЖУЙ</span>
     </div>
 </section>
 
-<main class="container">
-
-    <section class="search-card">
-        <h2>Знайти автобусний рейс</h2>
-
-        <form id="searchForm">
-            <div class="search-fields">
-                <div class="field">
-                    <label for="departure">Місто відправлення</label>
-                    <input id="departure" type="text"
-                           placeholder="Наприклад, Київ">
-                </div>
-
-                <div class="field">
-                    <label for="destination">Місто прибуття</label>
-                    <input id="destination" type="text"
-                           placeholder="Наприклад, Львів">
-                </div>
-
-                <div class="field">
-                    <label for="date">Дата подорожі</label>
-                    <input id="date" type="date">
-                </div>
-
-                <button type="submit" class="search-button">
-                    Знайти рейси
-                </button>
+<section class="search-section" id="search">
+    <div class="search-card">
+        <div class="search-heading">
+            <div>
+                <span class="section-eyebrow">ПОЧНИ ЗАРАЗ</span>
+                <h2>Куди вирушаємо?</h2>
             </div>
+
+            <span class="search-heading-note">
+                <span class="live-dot"></span>
+                Пошук доступних рейсів
+            </span>
+        </div>
+
+        <form id="searchForm" class="search-form">
+            <label class="search-field">
+                <span class="field-icon">⌖</span>
+                <span class="field-content">
+                    <span class="field-label">Звідки</span>
+                    <input id="departure"
+                           type="text"
+                           placeholder="Місто відправлення"
+                           autocomplete="off">
+                </span>
+            </label>
+
+            <button class="swap-cities"
+                    id="swapCities"
+                    type="button"
+                    aria-label="Поміняти міста місцями">
+                ⇄
+            </button>
+
+            <label class="search-field">
+                <span class="field-icon">◎</span>
+                <span class="field-content">
+                    <span class="field-label">Куди</span>
+                    <input id="destination"
+                           type="text"
+                           placeholder="Місто прибуття"
+                           autocomplete="off">
+                </span>
+            </label>
+
+            <label class="search-field date-field">
+                <span class="field-icon">▦</span>
+                <span class="field-content">
+                    <span class="field-label">Дата поїздки</span>
+                    <input id="date" type="date">
+                </span>
+            </label>
+
+            <button class="search-submit" type="submit">
+                <span>Знайти рейс</span>
+                <span>→</span>
+            </button>
         </form>
-    </section>
 
-    <section class="features">
-        <div class="feature">
-            <span>🚌</span>
-            <h3>Зручні рейси</h3>
-            <p>Переглядай доступні автобусні маршрути.</p>
+        <!-- доповнення v1.0 — фільтри пошуку -->
+        <div class="trip-filters">
+            <label>
+                Тип рейсу
+                <select id="tripType">
+                    <option value="">Усі рейси</option>
+                    <option value="Local">Внутрішні</option>
+                    <option value="International">Міжнародні</option>
+                </select>
+            </label>
+
+            <label>
+                Мінімальна ціна, грн
+                <input id="minPrice"
+                       type="number"
+                       min="0"
+                       step="0.01"
+                       placeholder="Від">
+            </label>
+
+            <label>
+                Максимальна ціна, грн
+                <input id="maxPrice"
+                       type="number"
+                       min="0"
+                       step="0.01"
+                       placeholder="До">
+            </label>
+
+            <button type="button"
+                    id="resetFilters"
+                    class="cancel-button">
+                Скинути фільтри
+            </button>
         </div>
 
-        <div class="feature">
-            <span>💺</span>
-            <h3>Вибір місць</h3>
-            <p>Обирай місця відповідно до своїх побажань.</p>
+        <div class="search-footnote">
+            <span>✦</span>
+            Обери маршрут — а ми подбаємо про зручний пошук.
         </div>
+    </div>
+</section>
 
-        <div class="feature">
-            <span>🎫</span>
-            <h3>Бронювання</h3>
-            <p>Бронюй квитки в декілька натискань.</p>
+<section class="benefits-section">
+    <div class="benefit-item">
+        <span class="benefit-icon">↗</span>
+        <div>
+            <strong>Швидкий пошук</strong>
+            <p>Знаходь потрібний маршрут за кілька секунд.</p>
         </div>
-    </section>
+    </div>
 
-    <section class="results">
-        <h2>Доступні рейси</h2>
+    <div class="benefit-item">
+        <span class="benefit-icon">▦</span>
+        <div>
+            <strong>Зручний вибір місця</strong>
+            <p>Обирай вільне місце перед бронюванням.</p>
+        </div>
+    </div>
 
-        <div id="tripsList" class="trips-list">
-            <p class="empty-message">
-                Введіть напрямок подорожі та натисніть «Знайти рейси».
+    <div class="benefit-item">
+        <span class="benefit-icon">♧</span>
+        <div>
+            <strong>Квиток завжди поруч</strong>
+            <p>Переглядай свої бронювання в кабінеті.</p>
+        </div>
+    </div>
+</section>
+
+<section class="results-section" id="results">
+    <div class="results-header">
+        <div>
+            <span class="section-eyebrow">ОБИРАЙ СВІЙ МАРШРУТ</span>
+            <h2>Популярні напрямки та рейси</h2>
+            <p class="results-subtitle">
+                Переглянь доступні поїздки та знайди зручний час.
             </p>
         </div>
-    </section>
 
-</main>
+        <label class="sort-control">
+            <span>Сортувати</span>
+            <select id="sortTrips">
+                <option value="date">За часом</option>
+                <option value="price">Спочатку дешевші</option>
+                <option value="price-desc">Спочатку дорожчі</option>
+                <option value="arrival">За часом прибуття</option>
+            </select>
+        </label>
+    </div>
+
+    <div class="results-meta">
+        <span id="resultsCount">Завантажуємо рейси…</span>
+        <span class="results-meta-right">Актуальні пропозиції</span>
+    </div>
+
+    <div id="tripsList" class="trips-list">
+        <div class="loading-card">
+            <span class="loader"></span>
+            Завантажуємо доступні рейси…
+        </div>
+    </div>
+
+    <!-- доповнення v1.0 — результати маршрутів із пересадками -->
+    <div id="journeysList" class="trips-list"></div>
+</section>
+
+<section class="bottom-cta">
+    <div>
+        <span class="section-eyebrow">ТВОЯ ПОДОРОЖ ПОЧИНАЄТЬСЯ ТУТ</span>
+        <h2>
+            Менше планування.<br>
+            <span>Більше вражень.</span>
+        </h2>
+    </div>
+
+    <a href="#search" class="cta-link">
+        Знайти свій квиток <span>↗</span>
+    </a>
+
+    <div class="cta-decoration">b.</div>
+</section>
 
 @section Scripts {
-    <script src="~/js/trips.js"></script>
-    <script src="~/js/auth.js"></script>
+    <script src="~/js/trips.js" asp-append-version="true"></script>
 }

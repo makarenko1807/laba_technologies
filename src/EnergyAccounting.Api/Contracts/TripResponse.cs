@@ -1,7 +1,6 @@
 
 namespace EnergyAccounting.Api.Contracts;
 
-//доповнення лр4
 public class TripResponse
 {
     public int Id { get; set; }
@@ -19,4 +18,12 @@ public class TripResponse
     public string Platform { get; set; } = string.Empty;
 
     public decimal Price { get; set; }
+
+    public string TripType { get; set; } = "Local";
+
+    public int? CarrierId { get; set; }
+
+    public string? CarrierName { get; set; }
+
+    public bool IsCancelled { get; set; }
 }

@@ -4,6 +4,7 @@ using EnergyAccounting.Api.Data;
 using EnergyAccounting.Api.Models;
 using EnergyAccounting.Api.Repositories;
 using EnergyAccounting.Api.Services;
+using EnergyAccounting.Api.Endpoints;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
@@ -49,7 +50,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(DatabasePath.GetConnectionString()));
 
-// Сервіси
+// Реєстрація сервісів
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<BookingService>();
 
@@ -57,6 +58,9 @@ builder.Services.AddScoped<ITripRepository, TripRepository>();
 builder.Services.AddScoped<ITripManagementService, TripManagementService>();
 
 builder.Services.AddScoped<TripSearchService>();
+
+//доповнення v1.0 — сервіс email-сповіщень
+builder.Services.AddScoped<EmailNotificationService>();
 
 var app = builder.Build();
 
@@ -72,8 +76,73 @@ using (var scope = app.Services.CreateScope())
         .GetRequiredService<AppDbContext>();
 
     await context.Database.EnsureCreatedAsync();
+
+    //доповнення v1.0 — створення таблиці перевізників
+    await context.Database.ExecuteSqlRawAsync("""
+        CREATE TABLE IF NOT EXISTS Carriers (
+            Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            Name TEXT NOT NULL,
+            Phone TEXT NULL,
+            Email TEXT NULL,
+            IsActive INTEGER NOT NULL DEFAULT 1
+        );
+        """);
+
+    //доповнення v1.0 — перевірка нових полів рейсу
+    var tripTypeExists = await context.Database
+        .SqlQueryRaw<int>(
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Trips') WHERE name = 'TripType'")
+        .SingleAsync();
+
+    if (tripTypeExists == 0)
+    {
+        await context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE Trips ADD COLUMN TripType TEXT NOT NULL DEFAULT 'Local'");
+    }
+
+    var carrierIdExists = await context.Database
+        .SqlQueryRaw<int>(
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Trips') WHERE name = 'CarrierId'")
+        .SingleAsync();
+
+    if (carrierIdExists == 0)
+    {
+        await context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE Trips ADD COLUMN CarrierId INTEGER NULL");
+    }
+
+    var cancelledExists = await context.Database
+        .SqlQueryRaw<int>(
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Trips') WHERE name = 'IsCancelled'")
+        .SingleAsync();
+
+    if (cancelledExists == 0)
+    {
+        await context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE Trips ADD COLUMN IsCancelled INTEGER NOT NULL DEFAULT 0");
+    }
+
+    //доповнення v1.0 — створення таблиці сповіщень
+    await context.Database.ExecuteSqlRawAsync("""
+        CREATE TABLE IF NOT EXISTS Notifications (
+            Id TEXT NOT NULL PRIMARY KEY,
+            UserId TEXT NOT NULL,
+            TripId INTEGER NULL,
+            Title TEXT NOT NULL,
+            Message TEXT NOT NULL,
+            CreatedAt TEXT NOT NULL,
+            IsRead INTEGER NOT NULL DEFAULT 0
+        );
+        """);
+
+    await context.Database.ExecuteSqlRawAsync("""
+        CREATE INDEX IF NOT EXISTS IX_Notifications_UserId_CreatedAt
+        ON Notifications (UserId, CreatedAt);
+        """);
+
     await SeedData.InitializeAsync(context);
 
+    // Перевірка поля UserId у бронюваннях
     var userIdColumnExists = await context.Database
         .SqlQueryRaw<int>(
             "SELECT COUNT(*) AS Value FROM pragma_table_info('Bookings') WHERE name = 'UserId'")
@@ -88,6 +157,7 @@ using (var scope = app.Services.CreateScope())
     await context.Database.ExecuteSqlRawAsync(
         "CREATE INDEX IF NOT EXISTS IX_Bookings_UserId ON Bookings(UserId)");
 
+    // База даних авторизації
     var authContext = scope.ServiceProvider
         .GetRequiredService<AuthDbContext>();
 
@@ -187,6 +257,7 @@ app.MapPost("/api/auth/assign-passenger", async (
     });
 });
 
+// OpenAPI
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -213,7 +284,7 @@ app.MapGet("/weatherforecast", () =>
 })
 .WithName("GetWeatherForecast");
 
-// Створення бронювання
+//доповнення v1.0 — створення бронювання
 app.MapPost("/api/bookings", async (
     BookingRequest request,
     ClaimsPrincipal user,
@@ -313,11 +384,15 @@ app.MapPost("/api/bookings/{id:guid}/cancel", async (
 .WithName("CancelBooking")
 .RequireAuthorization();
 
-// Пошук рейсів
+//доповнення v1.0 — пошук рейсів із фільтрами
 app.MapGet("/api/trips", async (
     string? from,
     string? to,
     string? date,
+    string? type,
+    decimal? minPrice,
+    decimal? maxPrice,
+    string? sort,
     TripSearchService tripSearchService) =>
 {
     DateOnly? searchDate = null;
@@ -340,10 +415,42 @@ app.MapGet("/api/trips", async (
         searchDate = parsedDate;
     }
 
+    if (minPrice < 0 || maxPrice < 0)
+    {
+        return Results.BadRequest(new
+        {
+            message = "Ціна не може бути від'ємною."
+        });
+    }
+
+    if (minPrice.HasValue &&
+        maxPrice.HasValue &&
+        minPrice.Value > maxPrice.Value)
+    {
+        return Results.BadRequest(new
+        {
+            message = "Мінімальна ціна не може бути більшою за максимальну."
+        });
+    }
+
+    if (!string.IsNullOrWhiteSpace(type) &&
+        type != "Local" &&
+        type != "International")
+    {
+        return Results.BadRequest(new
+        {
+            message = "Невідомий тип рейсу."
+        });
+    }
+
     var trips = await tripSearchService.SearchAsync(
         from,
         to,
-        searchDate);
+        searchDate,
+        type,
+        minPrice,
+        maxPrice,
+        sort);
 
     var response = trips.Select(trip => new TripResponse
     {
@@ -354,7 +461,11 @@ app.MapGet("/api/trips", async (
         ArrivalAt = trip.ArrivalAt,
         Stops = trip.Stops,
         Platform = trip.Platform,
-        Price = trip.Price
+        Price = trip.Price,
+        TripType = trip.TripType,
+        CarrierId = trip.CarrierId,
+        CarrierName = trip.Carrier?.Name,
+        IsCancelled = trip.IsCancelled
     }).ToList();
 
     return Results.Ok(response);
@@ -376,7 +487,7 @@ app.MapGet("/api/trips/{id:int}", async (
 
     var trip = await tripSearchService.GetDetailsAsync(id);
 
-    if (trip == null)
+    if (trip == null || trip.IsCancelled)
     {
         return Results.NotFound(new
         {
@@ -394,6 +505,9 @@ app.MapGet("/api/trips/{id:int}", async (
         Stops = trip.Stops,
         Platform = trip.Platform,
         Price = trip.Price,
+        TripType = trip.TripType,
+        CarrierId = trip.CarrierId,
+        CarrierName = trip.Carrier?.Name,
         TotalSeats = trip.Seats.Count,
         AvailableSeats = trip.Seats.Count(seat =>
             seat.IsAvailable &&
@@ -415,6 +529,222 @@ app.MapGet("/api/trips/{id:int}", async (
     return Results.Ok(response);
 })
 .WithName("GetTripDetails");
+
+//доповнення v1.0 — пошук маршрутів із пересадкою
+app.MapGet("/api/journeys", async (
+    string from,
+    string to,
+    string date,
+    string? type,
+    decimal? minPrice,
+    decimal? maxPrice,
+    string? sort,
+    AppDbContext db) =>
+{
+    if (string.IsNullOrWhiteSpace(from) ||
+        string.IsNullOrWhiteSpace(to))
+    {
+        return Results.BadRequest(new
+        {
+            message = "Вкажіть міста відправлення та прибуття."
+        });
+    }
+
+    if (!DateOnly.TryParseExact(
+        date,
+        "yyyy-MM-dd",
+        CultureInfo.InvariantCulture,
+        DateTimeStyles.None,
+        out DateOnly selectedDate))
+    {
+        return Results.BadRequest(new
+        {
+            message = "Неправильний формат дати. Використовуйте yyyy-MM-dd."
+        });
+    }
+
+    if (!string.IsNullOrWhiteSpace(type) &&
+        type != "Local" &&
+        type != "International")
+    {
+        return Results.BadRequest(new
+        {
+            message = "Невідомий тип рейсу."
+        });
+    }
+
+    if (minPrice < 0 || maxPrice < 0 ||
+        (minPrice.HasValue && maxPrice.HasValue && minPrice > maxPrice))
+    {
+        return Results.BadRequest(new
+        {
+            message = "Перевірте діапазон ціни."
+        });
+    }
+
+    DateTime start = selectedDate.ToDateTime(TimeOnly.MinValue);
+    DateTime end = start.AddDays(1);
+
+    var trips = await db.Trips
+        .AsNoTracking()
+        .Where(t =>
+            !t.IsCancelled &&
+            t.DepartureAt >= start &&
+            t.DepartureAt < end &&
+            (type == null || t.TripType == type))
+        .Include(t => t.Seats)
+            .ThenInclude(s => s.Bookings)
+        .Include(t => t.Carrier)
+        .OrderBy(t => t.DepartureAt)
+        .ToListAsync();
+
+    var directTrips = trips
+        .Where(t =>
+            t.FromCity.Equals(from.Trim(),
+                StringComparison.OrdinalIgnoreCase) &&
+            t.ToCity.Equals(to.Trim(),
+                StringComparison.OrdinalIgnoreCase))
+        .Select(t => new
+        {
+            type = "direct",
+            totalPrice = t.Price,
+            legs = new[]
+            {
+                new
+                {
+                    tripId = t.Id,
+                    fromCity = t.FromCity,
+                    toCity = t.ToCity,
+                    departureAt = t.DepartureAt,
+                    arrivalAt = t.ArrivalAt,
+                    price = t.Price,
+                    platform = t.Platform,
+                    carrierName = t.Carrier?.Name,
+                    availableSeats = t.Seats.Count(s =>
+                        s.IsAvailable &&
+                        !s.Bookings.Any(b =>
+                            b.Status == BookingState.Active))
+                }
+            }
+        })
+        .ToList();
+
+    var transferTrips = new List<(
+        DateTime DepartureAt,
+        DateTime ArrivalAt,
+        decimal TotalPrice,
+        object Value)>();
+
+    var firstLegs = trips.Where(t =>
+        t.FromCity.Equals(from.Trim(),
+            StringComparison.OrdinalIgnoreCase));
+
+    var secondLegs = trips.Where(t =>
+        t.ToCity.Equals(to.Trim(),
+            StringComparison.OrdinalIgnoreCase));
+
+    foreach (var first in firstLegs)
+    {
+        foreach (var second in secondLegs)
+        {
+            if (first.Id == second.Id)
+                continue;
+
+            if (!first.ToCity.Equals(
+                second.FromCity,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            TimeSpan waitingTime =
+                second.DepartureAt - first.ArrivalAt;
+
+            if (waitingTime < TimeSpan.FromMinutes(30) ||
+                waitingTime > TimeSpan.FromHours(8))
+            {
+                continue;
+            }
+
+            decimal totalPrice = first.Price + second.Price;
+
+            if (minPrice.HasValue && totalPrice < minPrice.Value)
+                continue;
+
+            if (maxPrice.HasValue && totalPrice > maxPrice.Value)
+                continue;
+
+            int firstAvailable = first.Seats.Count(s =>
+                s.IsAvailable &&
+                !s.Bookings.Any(b =>
+                    b.Status == BookingState.Active));
+
+            int secondAvailable = second.Seats.Count(s =>
+                s.IsAvailable &&
+                !s.Bookings.Any(b =>
+                    b.Status == BookingState.Active));
+
+            if (firstAvailable == 0 || secondAvailable == 0)
+                continue;
+
+            var journey = new
+            {
+                type = "transfer",
+                transferCity = first.ToCity,
+                waitingMinutes = (int)waitingTime.TotalMinutes,
+                totalPrice,
+                legs = new[]
+                {
+                    new
+                    {
+                        tripId = first.Id,
+                        fromCity = first.FromCity,
+                        toCity = first.ToCity,
+                        departureAt = first.DepartureAt,
+                        arrivalAt = first.ArrivalAt,
+                        price = first.Price,
+                        platform = first.Platform,
+                        carrierName = first.Carrier?.Name,
+                        availableSeats = firstAvailable
+                    },
+                    new
+                    {
+                        tripId = second.Id,
+                        fromCity = second.FromCity,
+                        toCity = second.ToCity,
+                        departureAt = second.DepartureAt,
+                        arrivalAt = second.ArrivalAt,
+                        price = second.Price,
+                        platform = second.Platform,
+                        carrierName = second.Carrier?.Name,
+                        availableSeats = secondAvailable
+                    }
+                }
+            };
+
+            transferTrips.Add((
+                first.DepartureAt,
+                second.ArrivalAt,
+                totalPrice,
+                journey));
+        }
+    }
+
+    var orderedTransfers = sort?.ToLowerInvariant() switch
+    {
+        "price" => transferTrips.OrderBy(x => x.TotalPrice),
+        "price-desc" => transferTrips.OrderByDescending(x => x.TotalPrice),
+        "arrival" => transferTrips.OrderBy(x => x.ArrivalAt),
+        _ => transferTrips.OrderBy(x => x.DepartureAt)
+    };
+
+    return Results.Ok(new
+    {
+        direct = directTrips,
+        transfers = orderedTransfers.Select(x => x.Value).ToList()
+    });
+})
+.WithName("SearchJourneys");
 
 // Створення нового рейсу — тільки адміністратор
 app.MapPost("/api/trips", async (
@@ -446,17 +776,100 @@ app.MapPost("/api/trips", async (
 .RequireAuthorization(policy =>
     policy.RequireRole("Admin"));
 
-// Редагування рейсу — тільки адміністратор
+//доповнення v1.0 — редагування рейсу та сповіщення пасажирів
 app.MapPut("/api/trips/{id:int}", async (
     int id,
     UpsertTripRequest request,
-    ITripManagementService tripService) =>
+    ITripManagementService tripService,
+    AppDbContext db,
+    UserManager<IdentityUser> userManager,
+    EmailNotificationService emailService) =>
 {
+    var oldTrip = await db.Trips
+        .AsNoTracking()
+        .Include(t => t.Bookings)
+        .FirstOrDefaultAsync(t => t.Id == id);
+
+    if (oldTrip == null)
+    {
+        return Results.NotFound(new
+        {
+            message = "Рейс із таким ID не знайдено."
+        });
+    }
+
+    bool changed =
+        oldTrip.FromCity != request.FromCity?.Trim() ||
+        oldTrip.ToCity != request.ToCity?.Trim() ||
+        oldTrip.DepartureAt != request.DepartureAt ||
+        oldTrip.ArrivalAt != request.ArrivalAt ||
+        oldTrip.Price != request.Price ||
+        oldTrip.Platform != request.Platform?.Trim() ||
+        oldTrip.Stops != request.Stops?.Trim() ||
+        oldTrip.TripType != request.TripType ||
+        oldTrip.CarrierId != request.CarrierId;
+
     var result = await tripService.UpdateAsync(id, request);
 
     if (result.Status == TripManagementStatus.Updated)
     {
-        return Results.Ok(result.Trip);
+        int notified = 0;
+
+        if (changed)
+        {
+            var passengerIds = oldTrip.Bookings
+                .Where(b =>
+                    b.Status == BookingState.Active &&
+                    b.UserId != null)
+                .Select(b => b.UserId!)
+                .Distinct()
+                .ToList();
+
+            foreach (string userId in passengerIds)
+            {
+                string message =
+                    $"Інформацію про рейс {oldTrip.FromCity} — {oldTrip.ToCity} змінено. " +
+                    "Перевірте актуальні дані свого бронювання.";
+
+                db.Notifications.Add(new PassengerNotification
+                {
+                    UserId = userId,
+                    TripId = id,
+                    Title = "Зміни у рейсі",
+                    Message = message,
+                    CreatedAt = DateTime.UtcNow
+                });
+
+                var passenger =
+                    await userManager.FindByIdAsync(userId);
+
+                if (!string.IsNullOrWhiteSpace(passenger?.Email))
+                {
+                    try
+                    {
+                        await emailService.SendAsync(
+                            passenger.Email,
+                            "Зміни у рейсі",
+                            message);
+                    }
+                    catch
+                    {
+                        // Помилка email не скасовує внутрішнє сповіщення.
+                    }
+                }
+
+                notified++;
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        return Results.Ok(new
+        {
+            trip = result.Trip,
+            notified,
+            message = "Рейс успішно оновлено."
+        });
     }
 
     if (result.Status == TripManagementStatus.NotFound)
@@ -482,5 +895,8 @@ app.MapPut("/api/trips/{id:int}", async (
 .WithName("UpdateTrip")
 .RequireAuthorization(policy =>
     policy.RequireRole("Admin"));
+
+//доповнення v1.0 — кабінет, сповіщення та адміністрування
+app.MapAdminEndpoints();
 
 await app.RunAsync();

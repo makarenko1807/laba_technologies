@@ -1,72 +1,72 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+﻿
+<!DOCTYPE html>
+<html lang="uk">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - EnergyAccounting.Web</title>
-    <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <meta name="theme-color" content="#102d28" />
+    <title>@ViewData["Title"] — Busly</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/EnergyAccounting.Web.styles.css" asp-append-version="true" />
 </head>
 <body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container">
-                <a class="navbar-brand" asp-area="" asp-page="/Index">EnergyAccounting.Web</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-page="/Index">Головна</a>
-                        </li>
+    <header class="site-header">
+        <div class="nav-shell">
+            <a class="brand" asp-page="/Index">
+                <span class="brand-mark">b</span>
+                <span>busly<span class="brand-dot">.</span></span>
+            </a>
 
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-page="/Privacy">Інформація</a>
-                        </li>
+            <button class="mobile-menu-button" id="mobileMenuButton"
+                    type="button" aria-label="Відкрити меню" aria-expanded="false">
+                <span></span><span></span><span></span>
+            </button>
 
-                        <li class="nav-item" id="registerNav">
-                            <a class="nav-link text-dark" href="/Register">Реєстрація</a>
-                        </li>
+            <nav class="main-nav" id="mainNav">
+                <a asp-page="/Index" class="nav-link">Знайти квиток</a>
+                <a href="/Bookings" class="nav-link" id="accountNav" style="display:none">Мої поїздки</a>
+                <a href="/Admin" class="nav-link" id="adminNav" style="display:none">Керування</a>
+                <a asp-page="/Privacy" class="nav-link">Про сервіс</a>
+            </nav>
 
-                        <li class="nav-item" id="loginNav">
-                            <a class="nav-link text-dark" href="/Login">Увійти</a>
-                        </li>
-
-                        <li class="nav-item" id="accountNav" style="display:none">
-                            <a class="nav-link text-dark" href="/Bookings">Мої бронювання</a>
-                        </li>
-
-                        <li class="nav-item" id="logoutNav" style="display:none">
-                            <button class="nav-link text-dark border-0 bg-transparent"
-                                    type="button" onclick="logout()">
-                                Вийти
-                            </button>
-                        </li>
-                    </ul>
-                </div>
+            <div class="nav-actions">
+                <a href="/Login" class="nav-login" id="loginNav">Увійти</a>
+                <a href="/Register" class="nav-register" id="registerNav">Створити акаунт</a>
+                <button class="nav-logout" id="logoutNav" type="button"
+                        onclick="logout()" style="display:none">Вийти</button>
             </div>
-        </nav>
+        </div>
     </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
-    </div>
 
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - EnergyAccounting.Web - <a asp-area="" asp-page="/Privacy">Privacy</a>
+    <main>
+        @RenderBody()
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-inner">
+            <a class="brand footer-brand" asp-page="/Index">
+                <span class="brand-mark">b</span>
+                <span>busly<span class="brand-dot">.</span></span>
+            </a>
+            <p>Подорожі починаються з правильного квитка.</p>
+            <span>© 2026 Busly. Усі права захищені.</span>
         </div>
     </footer>
 
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/auth.js" asp-append-version="true"></script>
+    <script>
+        const menuButton = document.getElementById("mobileMenuButton");
+        const mainNav = document.getElementById("mainNav");
+
+        menuButton?.addEventListener("click", () => {
+            const opened = mainNav.classList.toggle("is-open");
+            menuButton.setAttribute("aria-expanded", String(opened));
+        });
+    </script>
+
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
+

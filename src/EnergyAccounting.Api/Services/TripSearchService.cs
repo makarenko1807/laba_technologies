@@ -1,10 +1,10 @@
+
 using EnergyAccounting.Api.Data;
 using EnergyAccounting.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnergyAccounting.Api.Services;
 
-//доповнення лр7
 public class TripSearchService
 {
     private readonly AppDbContext _context;
@@ -17,10 +17,16 @@ public class TripSearchService
     public async Task<List<Trip>> SearchAsync(
         string? from,
         string? to,
-        DateOnly? date)
+        DateOnly? date,
+        string? tripType = null,
+        decimal? minPrice = null,
+        decimal? maxPrice = null,
+        string? sort = null)
     {
         IQueryable<Trip> query = _context.Trips
-            .AsNoTracking();
+            .AsNoTracking()
+            .Where(trip => !trip.IsCancelled)
+            .Include(trip => trip.Carrier);
 
         if (date.HasValue)
         {
@@ -31,9 +37,33 @@ public class TripSearchService
                 trip.DepartureAt.Date == selectedDate);
         }
 
-        List<Trip> trips = await query
-            .OrderBy(trip => trip.DepartureAt)
-            .ToListAsync();
+        if (!string.IsNullOrWhiteSpace(tripType))
+        {
+            query = query.Where(trip =>
+                trip.TripType == tripType);
+        }
+
+        if (minPrice.HasValue)
+        {
+            query = query.Where(trip =>
+                trip.Price >= minPrice.Value);
+        }
+
+        if (maxPrice.HasValue)
+        {
+            query = query.Where(trip =>
+                trip.Price <= maxPrice.Value);
+        }
+
+        query = sort?.ToLowerInvariant() switch
+        {
+            "price" => query.OrderBy(trip => trip.Price),
+            "price-desc" => query.OrderByDescending(trip => trip.Price),
+            "arrival" => query.OrderBy(trip => trip.ArrivalAt),
+            _ => query.OrderBy(trip => trip.DepartureAt)
+        };
+
+        List<Trip> trips = await query.ToListAsync();
 
         if (!string.IsNullOrWhiteSpace(from))
         {
@@ -60,7 +90,6 @@ public class TripSearchService
         return trips;
     }
 
-    //доповнення лр7: отримання рейсу з місцями та бронюваннями
     public async Task<Trip?> GetDetailsAsync(int id)
     {
         if (id <= 0)
@@ -70,6 +99,7 @@ public class TripSearchService
 
         return await _context.Trips
             .AsNoTracking()
+            .Include(trip => trip.Carrier)
             .Include(trip => trip.Seats)
                 .ThenInclude(seat => seat.Bookings)
             .FirstOrDefaultAsync(trip => trip.Id == id);

@@ -24,21 +24,36 @@ public class TripManagementService : ITripManagementService
     public async Task<TripManagementResult> CreateAsync(
         UpsertTripRequest request)
     {
+        if (request.CarrierId.HasValue &&
+            !await _context.Carriers.AnyAsync(carrier =>
+                carrier.Id == request.CarrierId.Value &&
+                carrier.IsActive))
+        {
+            return Invalid(
+                "Обраного перевізника не знайдено або він неактивний.");
+        }
+
         var trip = CreateTripModel(request);
 
         string? validationError =
             TripValidationRule.Validate(trip);
 
         if (validationError != null)
+        {
             return Invalid(validationError);
+        }
 
         var seatNumbers = NormalizeSeats(request.SeatNumbers);
 
         if (seatNumbers.Error != null)
+        {
             return Invalid(seatNumbers.Error);
+        }
 
         if (seatNumbers.Values.Count == 0)
+        {
             return Invalid("Потрібно додати хоча б одне місце.");
+        }
 
         await using var transaction =
             await _context.Database.BeginTransactionAsync();
@@ -54,8 +69,6 @@ public class TripManagementService : ITripManagementService
                 });
             }
 
-            // Рейс та його місця зберігаються
-            // в межах однієї транзакції.
             await _repository.AddAsync(trip);
             await _repository.SaveChangesAsync();
 
@@ -71,8 +84,7 @@ public class TripManagementService : ITripManagementService
             await transaction.RollbackAsync();
 
             return Failed(
-                "Не вдалося зберегти рейс та його місця. " +
-                "Зміни скасовано.");
+                "Не вдалося зберегти рейс та його місця. Зміни скасовано.");
         }
         catch
         {
@@ -86,7 +98,9 @@ public class TripManagementService : ITripManagementService
         UpsertTripRequest request)
     {
         if (id <= 0)
+        {
             return Invalid("Некоректний ID рейсу.");
+        }
 
         var trip = await _repository.GetByIdAsync(id);
 
@@ -98,18 +112,31 @@ public class TripManagementService : ITripManagementService
                 "Рейс із таким ID не знайдено.");
         }
 
+        if (request.CarrierId.HasValue &&
+            !await _context.Carriers.AnyAsync(carrier =>
+                carrier.Id == request.CarrierId.Value &&
+                carrier.IsActive))
+        {
+            return Invalid(
+                "Обраного перевізника не знайдено або він неактивний.");
+        }
+
         var updatedTrip = CreateTripModel(request);
 
         string? validationError =
             TripValidationRule.Validate(updatedTrip);
 
         if (validationError != null)
+        {
             return Invalid(validationError);
+        }
 
         var seatNumbers = NormalizeSeats(request.SeatNumbers);
 
         if (seatNumbers.Error != null)
+        {
             return Invalid(seatNumbers.Error);
+        }
 
         await using var transaction =
             await _context.Database.BeginTransactionAsync();
@@ -123,10 +150,9 @@ public class TripManagementService : ITripManagementService
             trip.Stops = updatedTrip.Stops;
             trip.Platform = updatedTrip.Platform;
             trip.Price = updatedTrip.Price;
+            trip.TripType = updatedTrip.TripType;
+            trip.CarrierId = updatedTrip.CarrierId;
 
-            // Якщо список місць передано,
-            // синхронізуємо його з поточними місцями.
-            // Порожній список означає, що місця не змінюються.
             if (seatNumbers.Values.Count > 0)
             {
                 var requested = new HashSet<string>(
@@ -134,12 +160,12 @@ public class TripManagementService : ITripManagementService
                     StringComparer.OrdinalIgnoreCase);
 
                 var toRemove = trip.Seats
-                    .Where(s => !requested.Contains(s.SeatNumber))
+                    .Where(seat =>
+                        !requested.Contains(seat.SeatNumber))
                     .ToList();
 
-                // Місця з історією бронювань
-                // не можна видаляти.
-                if (toRemove.Any(s => s.Bookings.Count > 0))
+                if (toRemove.Any(seat =>
+                    seat.Bookings.Count > 0))
                 {
                     await transaction.RollbackAsync();
 
@@ -151,9 +177,9 @@ public class TripManagementService : ITripManagementService
 
                 foreach (string number in seatNumbers.Values)
                 {
-                    bool exists = trip.Seats.Any(s =>
+                    bool exists = trip.Seats.Any(seat =>
                         string.Equals(
-                            s.SeatNumber,
+                            seat.SeatNumber,
                             number,
                             StringComparison.OrdinalIgnoreCase));
 
@@ -183,8 +209,7 @@ public class TripManagementService : ITripManagementService
             await transaction.RollbackAsync();
 
             return Failed(
-                "Не вдалося зберегти зміни рейсу. " +
-                "Транзакцію скасовано.");
+                "Не вдалося зберегти зміни рейсу. Транзакцію скасовано.");
         }
         catch
         {
@@ -204,7 +229,16 @@ public class TripManagementService : ITripManagementService
             ArrivalAt = request.ArrivalAt,
             Stops = request.Stops?.Trim() ?? "",
             Platform = request.Platform?.Trim() ?? "",
-            Price = request.Price
+            Price = request.Price,
+
+            TripType = string.Equals(
+                request.TripType,
+                "International",
+                StringComparison.OrdinalIgnoreCase)
+                    ? "International"
+                    : "Local",
+
+            CarrierId = request.CarrierId
         };
     }
 
@@ -215,20 +249,36 @@ public class TripManagementService : ITripManagementService
         var result = new List<string>();
 
         if (seats == null)
+        {
             return (result, null);
+        }
 
         foreach (string? seat in seats)
         {
             if (string.IsNullOrWhiteSpace(seat))
-                return (result, "Номер місця не може бути порожнім.");
+            {
+                return (
+                    result,
+                    "Номер місця не може бути порожнім.");
+            }
 
             string number = seat.Trim();
 
             if (number.Length > 10)
-                return (result, "Номер місця не може перевищувати 10 символів.");
+            {
+                return (
+                    result,
+                    "Номер місця не може перевищувати 10 символів.");
+            }
 
-            if (result.Contains(number, StringComparer.OrdinalIgnoreCase))
-                return (result, $"Місце {number} вказане декілька разів.");
+            if (result.Contains(
+                number,
+                StringComparer.OrdinalIgnoreCase))
+            {
+                return (
+                    result,
+                    $"Місце {number} вказане декілька разів.");
+            }
 
             result.Add(number);
         }

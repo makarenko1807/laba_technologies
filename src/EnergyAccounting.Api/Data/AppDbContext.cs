@@ -17,15 +17,18 @@ public class AppDbContext : DbContext
 
     public DbSet<Booking> Bookings => Set<Booking>();
 
+    public DbSet<PassengerNotification> Notifications =>
+        Set<PassengerNotification>();
+
+    public DbSet<Carrier> Carriers => Set<Carrier>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
-        // Таблиця рейсів
         modelBuilder.Entity<Trip>(entity =>
         {
             entity.HasKey(trip => trip.Id);
-            
 
             entity.Property(trip => trip.FromCity)
                 .IsRequired()
@@ -44,6 +47,17 @@ public class AppDbContext : DbContext
             entity.Property(trip => trip.Price)
                 .HasPrecision(10, 2);
 
+            entity.Property(trip => trip.TripType)
+                .HasMaxLength(20)
+                .HasDefaultValue("Local");
+
+            entity.HasOne(trip => trip.Carrier)
+                .WithMany(carrier => carrier.Trips)
+                .HasForeignKey(trip => trip.CarrierId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(trip => trip.TripType);
+
             entity.HasIndex(trip => new
             {
                 trip.FromCity,
@@ -52,7 +66,6 @@ public class AppDbContext : DbContext
             });
         });
 
-        // Таблиця місць
         modelBuilder.Entity<Seat>(entity =>
         {
             entity.HasKey(seat => seat.Id);
@@ -61,7 +74,6 @@ public class AppDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(10);
 
-            // Номер місця має бути унікальним у межах одного рейсу
             entity.HasAlternateKey(seat => new
             {
                 seat.TripId,
@@ -74,19 +86,19 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // Таблиця бронювань
         modelBuilder.Entity<Booking>(entity =>
         {
             entity.HasKey(booking => booking.Id);
+
             entity.Property(booking => booking.UserId)
-    .HasMaxLength(450);
+                .HasMaxLength(450);
 
             entity.HasIndex(booking => booking.UserId);
+
             entity.Property(booking => booking.SeatId)
                 .IsRequired()
                 .HasMaxLength(10);
 
-            // Статус зберігається в базі як текст
             entity.Property(booking => booking.Status)
                 .HasConversion<string>()
                 .HasMaxLength(20)
@@ -95,13 +107,11 @@ public class AppDbContext : DbContext
             entity.Property(booking => booking.CreatedAt)
                 .IsRequired();
 
-            // Бронювання належить одному рейсу
             entity.HasOne(booking => booking.Trip)
                 .WithMany(trip => trip.Bookings)
                 .HasForeignKey(booking => booking.TripId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // Бронювання посилається на місце цього самого рейсу
             entity.HasOne(booking => booking.Seat)
                 .WithMany(seat => seat.Bookings)
                 .HasForeignKey(booking => new
@@ -116,15 +126,12 @@ public class AppDbContext : DbContext
                 })
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // Індекс для пошуку бронювань за рейсом і датою
             entity.HasIndex(booking => new
             {
                 booking.TripId,
                 booking.CreatedAt
             });
 
-            // Одне місце не може мати два активні бронювання
-            // Скасовані бронювання залишаються в історії
             entity.HasIndex(booking => new
             {
                 booking.TripId,
@@ -132,6 +139,32 @@ public class AppDbContext : DbContext
             })
             .IsUnique()
             .HasFilter("\"Status\" = 'Active'");
+        });
+
+        modelBuilder.Entity<PassengerNotification>(entity =>
+        {
+            entity.HasKey(notification => notification.Id);
+
+            entity.Property(notification => notification.UserId)
+                .IsRequired()
+                .HasMaxLength(450);
+
+            entity.Property(notification => notification.Title)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(notification => notification.Message)
+                .IsRequired()
+                .HasMaxLength(2000);
+
+            entity.Property(notification => notification.CreatedAt)
+                .IsRequired();
+
+            entity.HasIndex(notification => new
+            {
+                notification.UserId,
+                notification.CreatedAt
+            });
         });
     }
 }

@@ -1,6 +1,7 @@
 
 using EnergyAccounting.Api.Models;
 using EnergyAccounting.Api.Repositories;
+using Microsoft.EntityFrameworkCore;
 
 namespace EnergyAccounting.Api.Services;
 
@@ -30,7 +31,9 @@ public class BookingService
 
         seatId = seatId.Trim();
 
-        var seat = await _bookingRepository.FindSeatAsync(tripId, seatId);
+        var seat = await _bookingRepository.FindSeatAsync(
+            tripId,
+            seatId);
 
         if (seat == null || !seat.IsAvailable)
         {
@@ -62,7 +65,17 @@ public class BookingService
             CreatedAt = DateTime.UtcNow
         };
 
-        await _bookingRepository.AddAsync(booking);
+        try
+        {
+            await _bookingRepository.AddAsync(booking);
+        }
+        catch (DbUpdateException)
+        {
+            return new BookingResult(
+                BookingStatus.Conflict,
+                null,
+                "Це місце щойно забронював інший пасажир. Оберіть інше місце.");
+        }
 
         return new BookingResult(
             BookingStatus.Created,
