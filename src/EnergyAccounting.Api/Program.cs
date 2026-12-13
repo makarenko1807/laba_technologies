@@ -231,6 +231,25 @@ using (var scope = app.Services.CreateScope())
 // Авторизація користувачів
 app.MapGroup("/api/auth")
     .MapIdentityApi<IdentityUser>();
+// Отримання інформації про поточного користувача
+app.MapGet("/api/auth/me", async (
+    ClaimsPrincipal principal,
+    UserManager<IdentityUser> userManager) =>
+{
+    var user = await userManager.GetUserAsync(principal);
+
+    if (user == null)
+        return Results.Unauthorized();
+
+    var roles = await userManager.GetRolesAsync(user);
+
+    return Results.Ok(new
+    {
+        email = user.Email,
+        roles = roles
+    });
+})
+.RequireAuthorization();
 
 // Призначення ролі пасажира після реєстрації
 app.MapPost("/api/auth/assign-passenger", async (
@@ -319,6 +338,168 @@ app.MapPost("/api/bookings", async (
     {
         message = result.Message
     });
+})
+.RequireAuthorization();
+
+// Спільне бронювання маршруту з пересадкою
+app.MapPost("/api/bookings/transfer", async (
+    TransferBookingRequest request,
+    ClaimsPrincipal user,
+    AppDbContext db) =>
+{
+    var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+
+    if (string.IsNullOrWhiteSpace(userId))
+        return Results.Unauthorized();
+
+    if (request.FirstTripId <= 0 ||
+        request.SecondTripId <= 0 ||
+        request.FirstTripId == request.SecondTripId ||
+        string.IsNullOrWhiteSpace(request.FirstSeatId) ||
+        string.IsNullOrWhiteSpace(request.SecondSeatId))
+    {
+        return Results.BadRequest(new
+        {
+            message = "Некоректні дані бронювання пересадки."
+        });
+    }
+
+
+    string firstSeatId = request.FirstSeatId.Trim();
+    string secondSeatId = request.SecondSeatId.Trim();
+
+    // Перевірка існування рейсів
+    var firstTrip = await db.Trips
+        .AsNoTracking()
+        .FirstOrDefaultAsync(t =>
+            t.Id == request.FirstTripId &&
+            !t.IsCancelled);
+
+    var secondTrip = await db.Trips
+        .AsNoTracking()
+        .FirstOrDefaultAsync(t =>
+            t.Id == request.SecondTripId &&
+            !t.IsCancelled);
+
+    if (firstTrip == null || secondTrip == null)
+    {
+        return Results.BadRequest(new
+        {
+            message = "Один із рейсів не знайдено або його скасовано."
+        });
+    }
+
+    // Перевірка міста пересадки
+    if (!firstTrip.ToCity.Equals(
+            secondTrip.FromCity,
+            StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.BadRequest(new
+        {
+            message = "Рейси не утворюють маршрут із пересадкою."
+        });
+    }
+
+    // Перевірка часу між рейсами
+    TimeSpan transferWaiting =
+        secondTrip.DepartureAt - firstTrip.ArrivalAt;
+
+    if (transferWaiting < TimeSpan.FromMinutes(30) ||
+        transferWaiting > TimeSpan.FromHours(8))
+    {
+        return Results.BadRequest(new
+        {
+            message = "Час очікування між рейсами має становити від 30 хвилин до 8 годин."
+        });
+    }
+
+    await using var transaction =
+        await db.Database.BeginTransactionAsync();
+
+
+    var firstSeat = await db.Seats
+        .Include(s => s.Bookings)
+        .FirstOrDefaultAsync(s =>
+            s.TripId == request.FirstTripId &&
+            s.SeatNumber == firstSeatId);
+
+    var secondSeat = await db.Seats
+        .Include(s => s.Bookings)
+        .FirstOrDefaultAsync(s =>
+            s.TripId == request.SecondTripId &&
+            s.SeatNumber == secondSeatId);
+
+    if (firstSeat == null || secondSeat == null ||
+        !firstSeat.IsAvailable || !secondSeat.IsAvailable)
+    {
+        return Results.Conflict(new
+        {
+            message = "Одне з вибраних місць недоступне."
+        });
+    }
+
+    bool firstAlreadyBooked = firstSeat.Bookings.Any(b =>
+        b.Status == BookingState.Active);
+
+    bool secondAlreadyBooked = secondSeat.Bookings.Any(b =>
+        b.Status == BookingState.Active);
+
+    if (firstAlreadyBooked || secondAlreadyBooked)
+    {
+        return Results.Conflict(new
+        {
+            message = "Одне з вибраних місць уже заброньоване."
+        });
+    }
+
+    var firstBooking = new Booking
+    {
+        Id = Guid.NewGuid(),
+        TripId = request.FirstTripId,
+        SeatId = firstSeatId,
+        UserId = userId,
+        Status = BookingState.Active,
+        CreatedAt = DateTime.UtcNow
+    };
+
+    var secondBooking = new Booking
+    {
+        Id = Guid.NewGuid(),
+        TripId = request.SecondTripId,
+        SeatId = secondSeatId,
+        UserId = userId,
+        Status = BookingState.Active,
+        CreatedAt = DateTime.UtcNow
+    };
+
+    db.Bookings.AddRange(firstBooking, secondBooking);
+
+    try
+    {
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+    catch (DbUpdateException)
+    {
+        await transaction.RollbackAsync();
+
+        return Results.Conflict(new
+        {
+            message = "Не вдалося забронювати обидва місця. Можливо, одне з них уже зайняте."
+        });
+    }
+
+    return Results.Created(
+        "/api/bookings",
+        new
+        {
+            message = "Обидва рейси маршруту успішно заброньовано.",
+            bookings = new[]
+            {
+                firstBooking,
+                secondBooking
+            }
+        });
 })
 .RequireAuthorization();
 
@@ -530,7 +711,8 @@ app.MapGet("/api/trips/{id:int}", async (
 })
 .WithName("GetTripDetails");
 
-//доповнення v1.0 — пошук маршрутів із пересадкою
+
+// Пошук прямих маршрутів та маршрутів із пересадками
 app.MapGet("/api/journeys", async (
     string from,
     string to,
@@ -574,7 +756,8 @@ app.MapGet("/api/journeys", async (
     }
 
     if (minPrice < 0 || maxPrice < 0 ||
-        (minPrice.HasValue && maxPrice.HasValue && minPrice > maxPrice))
+        (minPrice.HasValue && maxPrice.HasValue &&
+         minPrice.Value > maxPrice.Value))
     {
         return Results.BadRequest(new
         {
@@ -583,7 +766,8 @@ app.MapGet("/api/journeys", async (
     }
 
     DateTime start = selectedDate.ToDateTime(TimeOnly.MinValue);
-    DateTime end = start.AddDays(1);
+    DateTime nextDay = start.AddDays(1);
+    DateTime end = start.AddDays(2);
 
     var trips = await db.Trips
         .AsNoTracking()
@@ -598,13 +782,17 @@ app.MapGet("/api/journeys", async (
         .OrderBy(t => t.DepartureAt)
         .ToListAsync();
 
+    // Прямі рейси залишаються тільки на вибрану дату
     var directTrips = trips
         .Where(t =>
-            t.FromCity.Equals(from.Trim(),
+            t.DepartureAt < nextDay &&
+            t.FromCity.Equals(
+                from.Trim(),
                 StringComparison.OrdinalIgnoreCase) &&
-            t.ToCity.Equals(to.Trim(),
+            t.ToCity.Equals(
+                to.Trim(),
                 StringComparison.OrdinalIgnoreCase))
-        .Select(t => new
+            .Select(t => new
         {
             type = "direct",
             totalPrice = t.Price,
@@ -627,6 +815,9 @@ app.MapGet("/api/journeys", async (
                 }
             }
         })
+        .Where(j =>
+            (!minPrice.HasValue || j.totalPrice >= minPrice.Value) &&
+            (!maxPrice.HasValue || j.totalPrice <= maxPrice.Value))
         .ToList();
 
     var transferTrips = new List<(
@@ -636,11 +827,14 @@ app.MapGet("/api/journeys", async (
         object Value)>();
 
     var firstLegs = trips.Where(t =>
-        t.FromCity.Equals(from.Trim(),
+        t.DepartureAt < nextDay &&
+        t.FromCity.Equals(
+            from.Trim(),
             StringComparison.OrdinalIgnoreCase));
 
     var secondLegs = trips.Where(t =>
-        t.ToCity.Equals(to.Trim(),
+        t.ToCity.Equals(
+            to.Trim(),
             StringComparison.OrdinalIgnoreCase));
 
     foreach (var first in firstLegs)
@@ -668,10 +862,12 @@ app.MapGet("/api/journeys", async (
 
             decimal totalPrice = first.Price + second.Price;
 
-            if (minPrice.HasValue && totalPrice < minPrice.Value)
+            if (minPrice.HasValue &&
+                totalPrice < minPrice.Value)
                 continue;
 
-            if (maxPrice.HasValue && totalPrice > maxPrice.Value)
+            if (maxPrice.HasValue &&
+                totalPrice > maxPrice.Value)
                 continue;
 
             int firstAvailable = first.Seats.Count(s =>
@@ -745,6 +941,7 @@ app.MapGet("/api/journeys", async (
     });
 })
 .WithName("SearchJourneys");
+
 
 // Створення нового рейсу — тільки адміністратор
 app.MapPost("/api/trips", async (

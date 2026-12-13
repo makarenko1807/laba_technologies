@@ -9,8 +9,9 @@ const sortTrips = document.getElementById("sortTrips");
 
 let currentTrips = [];
 let currentJourneys = [];
+let selectedTransferSeats = {};
 
-//доповнення v1.0 — початкове завантаження
+// Початкове завантаження
 document.addEventListener("DOMContentLoaded", () => {
     const dateInput = document.getElementById("date");
 
@@ -21,7 +22,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loadTrips();
 });
 
-//доповнення v1.0 — пошук
+// Пошук
 searchForm?.addEventListener("submit", async event => {
     event.preventDefault();
 
@@ -31,26 +32,28 @@ searchForm?.addEventListener("submit", async event => {
         ?.scrollIntoView({ behavior: "smooth" });
 });
 
-//доповнення v1.0 — заміна міст
+// Заміна міст
 document.getElementById("swapCities")?.addEventListener("click", () => {
     const from = document.getElementById("departure");
     const to = document.getElementById("destination");
 
-    [from.value, to.value] = [to.value, from.value];
+    if (from && to) {
+        [from.value, to.value] = [to.value, from.value];
+    }
 });
 
-//доповнення v1.0 — зміна сортування
+// Сортування
 sortTrips?.addEventListener("change", () => {
     renderTrips();
     renderJourneys();
 });
 
-//доповнення v1.0 — зміна фільтрів
+// Фільтри
 ["tripType", "minPrice", "maxPrice"].forEach(id => {
     document.getElementById(id)?.addEventListener("change", loadTrips);
 });
 
-//доповнення v1.0 — скидання фільтрів
+// Скидання фільтрів
 document.getElementById("resetFilters")?.addEventListener("click", async () => {
     document.getElementById("tripType").value = "";
     document.getElementById("minPrice").value = "";
@@ -59,7 +62,7 @@ document.getElementById("resetFilters")?.addEventListener("click", async () => {
     await loadTrips();
 });
 
-//доповнення v1.0 — отримання рейсів
+// Отримання рейсів
 async function loadTrips() {
     const from = document.getElementById("departure")?.value.trim() || "";
     const to = document.getElementById("destination")?.value.trim() || "";
@@ -108,6 +111,8 @@ async function loadTrips() {
     journeysList.innerHTML = "";
     resultsCount.textContent = "Оновлюємо список…";
 
+    selectedTransferSeats = {};
+
     try {
         const response = await fetch(
             `${API_URL}/trips?${params.toString()}`
@@ -125,8 +130,15 @@ async function loadTrips() {
 
         renderTrips();
 
-        // Маршрути з пересадками шукаємо, коли задано всі три параметри.
-        await loadJourneys(from, to, date, type, minPrice, maxPrice, sort);
+        await loadJourneys(
+            from,
+            to,
+            date,
+            type,
+            minPrice,
+            maxPrice,
+            sort
+        );
 
     } catch (error) {
         currentTrips = [];
@@ -143,7 +155,7 @@ async function loadTrips() {
     }
 }
 
-//доповнення v1.0 — пошук маршрутів із пересадками
+// Пошук маршрутів із пересадками
 async function loadJourneys(from, to, date, type, minPrice, maxPrice, sort) {
     currentJourneys = [];
     journeysList.innerHTML = "";
@@ -176,11 +188,9 @@ async function loadJourneys(from, to, date, type, minPrice, maxPrice, sort) {
             );
         }
 
-        let transfers = Array.isArray(result.transfers)
+        currentJourneys = Array.isArray(result.transfers)
             ? result.transfers
             : [];
-
-        currentJourneys = transfers;
 
         renderJourneys();
 
@@ -192,7 +202,7 @@ async function loadJourneys(from, to, date, type, minPrice, maxPrice, sort) {
     }
 }
 
-//доповнення v1.0 — відображення прямих рейсів
+// Відображення прямих рейсів
 function renderTrips() {
     const trips = [...currentTrips];
     const sort = sortTrips?.value || "date";
@@ -251,8 +261,8 @@ function renderTrips() {
                     <span>▦ ${escapeHtml(trip.platform || "Платформа не вказана")}</span>
                     <span>${trip.tripType === "International" ? "Міжнародний" : "Внутрішній"} рейс</span>
                     ${trip.carrierName
-                        ? `<span>Перевізник: ${escapeHtml(trip.carrierName)}</span>`
-                        : ""}
+            ? `<span>Перевізник: ${escapeHtml(trip.carrierName)}</span>`
+            : ""}
                 </div>
             </div>
 
@@ -281,7 +291,7 @@ function renderTrips() {
     `).join("");
 }
 
-//доповнення v1.0 — відображення маршрутів із пересадкою
+// Відображення маршрутів із пересадками
 function renderJourneys() {
     const journeys = [...currentJourneys];
     const sort = sortTrips?.value || "date";
@@ -367,8 +377,12 @@ function renderJourneys() {
                                 type="button"
                                 class="details-button"
                                 data-trip-id="${leg.tripId}"
-                                data-host-id="journey-details-${journeyIndex}-${legIndex}">
-                                Переглянути місця
+                                data-host-id="journey-details-${journeyIndex}-${legIndex}"
+                                data-journey-index="${journeyIndex}"
+                                data-leg-index="${legIndex}"
+                                data-first-trip-id="${journey.legs[0].tripId}"
+                                data-second-trip-id="${journey.legs[1].tripId}">
+                                Обрати місце
                             </button>
 
                             <div
@@ -380,16 +394,28 @@ function renderJourneys() {
                 </div>
 
                 <p class="search-footnote">
-                    Кожен сегмент маршруту бронюється окремо.
-                    Перед бронюванням перевір вільні місця на обох рейсах.
+                    Обери місце на кожному рейсі. Після вибору обох місць
+                    маршрут буде заброньовано одним замовленням.
                 </p>
             </article>
         `).join("")}
     `;
 }
 
-//доповнення v1.0 — обробка кнопок рейсів і бронювання
+// Обробка кнопок, місць та бронювання
+
+// Обробка кнопок, вибору місць та бронювання
 document.addEventListener("click", async event => {
+
+    // Вибір місця для маршруту з пересадкою
+    const transferSeatButton = event.target.closest(".transfer-seat-button");
+
+    if (transferSeatButton) {
+        await selectTransferSeat(transferSeatButton);
+        return;
+    }
+
+    // Звичайне бронювання
     const bookButton = event.target.closest(".book-seat-button");
 
     if (bookButton) {
@@ -401,6 +427,7 @@ document.addEventListener("click", async event => {
         return;
     }
 
+    // Закриття деталей рейсу
     const closeButton = event.target.closest("[data-close-details]");
 
     if (closeButton) {
@@ -408,19 +435,22 @@ document.addEventListener("click", async event => {
         const tripId = closeButton.dataset.tripId;
         const host = document.getElementById(hostId);
 
-        if (host) host.innerHTML = "";
+        if (host) {
+            host.innerHTML = "";
+        }
 
         const button = document.querySelector(
             `.details-button[data-trip-id="${tripId}"][data-host-id="${hostId}"]`
         );
 
         if (button) {
-            button.innerHTML = "Переглянути місця";
+            button.innerHTML = "Обрати місце";
         }
 
         return;
     }
 
+    // Відкриття деталей рейсу
     const detailsButton = event.target.closest(".details-button");
 
     if (detailsButton) {
@@ -432,16 +462,40 @@ document.addEventListener("click", async event => {
 
         if (host.innerHTML.trim()) {
             host.innerHTML = "";
-            detailsButton.innerHTML = "Переглянути місця";
-        } else {
-            await showTripDetails(tripId, hostId);
-            detailsButton.innerHTML = "Сховати місця";
+            detailsButton.innerHTML = "Обрати місце";
+            return;
         }
+
+        const transferContext =
+            detailsButton.dataset.journeyIndex !== undefined
+                ? {
+                    journeyIndex: detailsButton.dataset.journeyIndex,
+                    legIndex: Number(detailsButton.dataset.legIndex),
+                    firstTripId: Number(detailsButton.dataset.firstTripId),
+                    secondTripId: Number(detailsButton.dataset.secondTripId)
+                }
+                : null;
+
+        await showTripDetails(
+            tripId,
+            hostId,
+            "",
+            false,
+            transferContext
+        );
+
+        detailsButton.innerHTML = "Сховати місця";
     }
 });
 
-//доповнення v1.0 — детальна інформація про рейс
-async function showTripDetails(tripId, hostId, message = "", isError = false) {
+// Відображення місць і деталей рейсу
+async function showTripDetails(
+    tripId,
+    hostId,
+    message = "",
+    isError = false,
+    transferContext = null
+) {
     const host = document.getElementById(hostId);
 
     if (!host) return;
@@ -462,8 +516,24 @@ async function showTripDetails(tripId, hostId, message = "", isError = false) {
             );
         }
 
-        const seatsHtml = (trip.seats || []).map(seat => {
-            if (seat.isAvailable) {
+        const seatsHtml = [...(trip.seats || [])]
+            .sort((a, b) => Number(a.seatNumber) - Number(b.seatNumber))
+            .map(seat => {            if (seat.isAvailable) {
+                if (transferContext) {
+                    return `
+                        <button
+                            type="button"
+                            class="seat bookable transfer-seat-button"
+                            data-seat-id="${escapeHtml(seat.seatNumber)}"
+                            data-journey-index="${transferContext.journeyIndex}"
+                            data-leg-index="${transferContext.legIndex}"
+                            data-first-trip-id="${transferContext.firstTripId}"
+                            data-second-trip-id="${transferContext.secondTripId}"
+                            title="Обрати місце ${escapeHtml(seat.seatNumber)}">
+                            ${escapeHtml(seat.seatNumber)}
+                        </button>`;
+                }
+
                 return `
                     <button
                         type="button"
@@ -485,6 +555,23 @@ async function showTripDetails(tripId, hostId, message = "", isError = false) {
                     ${escapeHtml(seat.seatNumber)}
                 </button>`;
         }).join("");
+
+        let transferSelectionMessage = "";
+
+        if (transferContext) {
+            const selection =
+                selectedTransferSeats[transferContext.journeyIndex] || {};
+
+            transferSelectionMessage = `
+                <div class="seat-message">
+                    Перший рейс: ${selection[0]
+                    ? `місце ${escapeHtml(selection[0])}`
+                    : "місце ще не вибрано"}.
+                    Другий рейс: ${selection[1]
+                    ? `місце ${escapeHtml(selection[1])}`
+                    : "місце ще не вибрано"}.
+                </div>`;
+        }
 
         host.innerHTML = `
             <section class="trip-details">
@@ -534,8 +621,8 @@ async function showTripDetails(tripId, hostId, message = "", isError = false) {
                         <small>Тип рейсу</small>
                         <strong>
                             ${trip.tripType === "International"
-                                ? "Міжнародний"
-                                : "Внутрішній"}
+                ? "Міжнародний"
+                : "Внутрішній"}
                         </strong>
                     </div>
 
@@ -562,6 +649,8 @@ async function showTripDetails(tripId, hostId, message = "", isError = false) {
                     ${seatsHtml || "<span>Місць поки немає.</span>"}
                 </div>
 
+                ${transferSelectionMessage}
+
                 ${message ? `
                     <div class="seat-message ${isError ? "error" : ""}">
                         ${escapeHtml(message)}
@@ -569,10 +658,12 @@ async function showTripDetails(tripId, hostId, message = "", isError = false) {
                 ` : ""}
 
                 <p class="search-footnote">
-                    Натисни на вільне місце, щоб створити бронювання.
-                    Для цього потрібно увійти в акаунт.
+                    ${transferContext
+                ? "Для бронювання пересадки обери місце на кожному з двох рейсів."
+                : "Натисни на вільне місце, щоб створити бронювання. Для цього потрібно увійти в акаунт."}
                 </p>
             </section>`;
+
     } catch (error) {
         host.innerHTML = `
             <div class="seat-message error">
@@ -581,7 +672,131 @@ async function showTripDetails(tripId, hostId, message = "", isError = false) {
     }
 }
 
-//доповнення v1.0 — створення бронювання
+// Вибір місця на маршруті з пересадкою
+async function selectTransferSeat(button) {
+    const token = localStorage.getItem("accessToken");
+
+    if (!token) {
+        alert("Щоб забронювати маршрут, спочатку увійди у свій акаунт.");
+        window.location.href = "/Login";
+        return;
+    }
+
+    const journeyIndex = button.dataset.journeyIndex;
+    const legIndex = Number(button.dataset.legIndex);
+    const seatId = button.dataset.seatId;
+
+    const firstTripId = Number(button.dataset.firstTripId);
+    const secondTripId = Number(button.dataset.secondTripId);
+
+    if (
+        !Number.isInteger(firstTripId) ||
+        !Number.isInteger(secondTripId) ||
+        firstTripId <= 0 ||
+        secondTripId <= 0
+    ) {
+        alert("Не вдалося визначити рейси маршруту.");
+        return;
+    }
+
+    if (!selectedTransferSeats[journeyIndex]) {
+        selectedTransferSeats[journeyIndex] = {
+            firstTripId,
+            secondTripId
+        };
+    }
+
+    const selection = selectedTransferSeats[journeyIndex];
+
+    selection[legIndex] = seatId;
+
+    const hostId = `journey-details-${journeyIndex}-${legIndex}`;
+
+    if (!selection[0] || !selection[1]) {
+        await showTripDetails(
+            legIndex === 0 ? secondTripId : firstTripId,
+            `journey-details-${journeyIndex}-${legIndex === 0 ? 1 : 0}`,
+            `Місце ${seatId} вибрано. Тепер обери місце на другому рейсі.`,
+            false,
+            {
+                journeyIndex,
+                legIndex: legIndex === 0 ? 1 : 0,
+                firstTripId,
+                secondTripId
+            }
+        );
+
+        return;
+    }
+
+    const confirmed = confirm(
+        `Вибрані місця:\n` +
+        `Перший рейс: ${selection[0]}\n` +
+        `Другий рейс: ${selection[1]}\n\n` +
+        `Забронювати обидва рейси?`
+    );
+
+    if (!confirmed) {
+        delete selection[legIndex];
+        await showTripDetails(
+            legIndex === 0 ? firstTripId : secondTripId,
+            hostId,
+            "Вибір скасовано. Обери місце ще раз.",
+            false,
+            {
+                journeyIndex,
+                legIndex,
+                firstTripId,
+                secondTripId
+            }
+        );
+        return;
+    }
+
+    try {
+        const response = await fetch(`${API_URL}/bookings/transfer`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                ...getAuthHeaders()
+            },
+            body: JSON.stringify({
+                firstTripId: selection.firstTripId,
+                firstSeatId: selection[0],
+                secondTripId: selection.secondTripId,
+                secondSeatId: selection[1]
+            })
+        });
+
+        const result = await response.json().catch(() => ({}));
+
+        if (response.status === 401) {
+            localStorage.removeItem("accessToken");
+            localStorage.removeItem("userEmail");
+            window.location.href = "/Login";
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error(
+                result.message || "Не вдалося забронювати маршрут."
+            );
+        }
+
+        delete selectedTransferSeats[journeyIndex];
+
+        alert(
+            "Обидва рейси успішно заброньовано. Переглянути квитки можна в особистому кабінеті."
+        );
+
+        await loadTrips();
+
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+// Створення звичайного бронювання
 async function createBooking(tripId, seatId, hostId) {
     const token = localStorage.getItem("accessToken");
 
@@ -625,7 +840,6 @@ async function createBooking(tripId, seatId, hostId) {
 
         await loadTrips();
 
-        // Оновлюємо схему місць у відповідному блоці.
         await showTripDetails(tripId, hostId);
 
     } catch (error) {
@@ -638,7 +852,7 @@ async function createBooking(tripId, seatId, hostId) {
     }
 }
 
-//доповнення v1.0 — повідомлення про помилку пошуку
+// Повідомлення про помилку пошуку
 function showSearchError(message) {
     resultsCount.textContent = "Перевір параметри пошуку";
 

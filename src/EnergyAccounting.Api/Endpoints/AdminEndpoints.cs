@@ -319,12 +319,14 @@ public static class AdminEndpoints
             return Results.Ok(result);
         });
 
+
         // Скасування окремого бронювання адміністратором.
         admin.MapPost("/bookings/{id:guid}/cancel", async (
             Guid id,
             AppDbContext db) =>
         {
             var booking = await db.Bookings
+                .Include(b => b.Seat)
                 .FirstOrDefaultAsync(b => b.Id == id);
 
             if (booking == null)
@@ -345,6 +347,12 @@ public static class AdminEndpoints
 
             booking.Status = BookingState.Cancelled;
             booking.CancelledAt = DateTime.UtcNow;
+
+            // Звільнення місця після скасування бронювання.
+            if (booking.Seat != null)
+            {
+                booking.Seat.IsAvailable = true;
+            }
 
             if (!string.IsNullOrWhiteSpace(booking.UserId))
             {

@@ -874,5 +874,27 @@ function escapeHtml(value) {
     })[character]);
 }
 
-//доповнення v1.0 — початкове завантаження
-void refreshAdminData();
+// Перевірка доступу до адмінпанелі
+async function checkAdminAccess() {
+    const user = await getCurrentUser();
+
+    if (!user) {
+        window.location.href = "/Login";
+        return;
+    }
+
+    const isAdmin =
+        Array.isArray(user.roles) &&
+        user.roles.includes("Admin");
+
+    if (!isAdmin) {
+        alert("Доступ дозволений тільки адміністратору.");
+        window.location.href = "/";
+        return;
+    }
+
+    await refreshAdminData();
+}
+
+// Початкова перевірка та завантаження
+void checkAdminAccess();
